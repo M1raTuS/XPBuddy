@@ -155,6 +155,21 @@ function C.NameKey(n)
   return normName(n):match("^%s*(%S+)") or ""
 end
 
+function C.NormName(n) return normName(n) end
+
+local function isFull(n) return normName(n):find(" ", 1, true) ~= nil end
+C.IsFullName = isFull
+
+-- Two full names must be equal ("Vasya Pupkin" is not "Vasya Ivanov"); if either side has only
+-- the first name, the first words decide.
+function C.NamesMatch(a, b)
+  local na, nb = normName(a), normName(b)
+  if na == "" or nb == "" then return false end
+  if na == nb then return true end
+  if isFull(na) and isFull(nb) then return false end
+  return C.NameKey(na) == C.NameKey(nb)
+end
+
 function C.IsInGroupWith(name, lenient)
   local grouped = IsInGroup and IsInGroup()
   if not grouped then
@@ -163,13 +178,12 @@ function C.IsInGroupWith(name, lenient)
   end
   if not name or name == "" then return true end
   local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
-  local want = C.NameKey(name)
   local seen = {}
   for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
     local n = UnitName(prefix .. i)
     if n then
       seen[#seen + 1] = n
-      if C.NameKey(n) == want then return true end
+      if C.NamesMatch(n, name) then return true end
     end
   end
   XB.Debug("IsInGroupWith('%s'): not found among %s members [%s]", tostring(name), prefix, table.concat(seen, ", "))

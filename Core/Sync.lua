@@ -59,18 +59,48 @@ end
 
 -- ===== snapshots =====
 
--- Snapshots are keyed by the first word of the name: the addon path (UnitName) and the Battle.net
--- path (full "Name Surname") must land on the same key.
-local function snapKey(name) return C.NameKey(name) end
+-- Snapshots are keyed by the normalised full name ("vasya pupkin"), so two characters with the same
+-- first name stay apart. A name that has only the first word joins the single snapshot it matches,
+-- and a short key is upgraded to the full one as soon as we learn the surname.
+local function resolveKey(name)
+  local full = C.NormName(name)
+  if full == "" then return full end
+  local snaps = XB.db.snaps
+  if snaps[full] then return full end
 
-local function getSnap(name) return XB.db.snaps[snapKey(name)] end
+  local found, count = nil, 0
+  for k, s in pairs(snaps) do
+    if C.NamesMatch(s.name or k, name) then count = count + 1; found = k end
+  end
+  if count == 1 then
+    if C.IsFullName(full) and not C.IsFullName(found) then
+      snaps[full] = snaps[found]
+      snaps[found] = nil
+      snaps[full].name = name
+      if XB.db.lastBuddyChar == found then XB.db.lastBuddyChar = full end
+      return full
+    end
+    return found
+  elseif count > 1 then
+    local last = XB.db.lastBuddyChar
+    if last and snaps[last] and C.NamesMatch(snaps[last].name or last, name) then return last end
+  end
+  return full
+end
+
+local function getSnap(name) return XB.db.snaps[resolveKey(name)] end
 
 local function saveSnap(name, level, xp, xpMax)
-  XB.db.snaps[snapKey(name)] = {
-    name = name, level = level, xp = xp, xpMax = xpMax,
+  local key = resolveKey(name)
+  local old = XB.db.snaps[key]
+  local display = name
+  -- do not lose a surname we already know
+  if old and old.name and C.IsFullName(old.name) and not C.IsFullName(name) then display = old.name end
+  XB.db.snaps[key] = {
+    name = display, level = level, xp = xp, xpMax = xpMax,
     progress = Logic.Progress(level, xp, xpMax), t = time(),
   }
-  XB.db.lastBuddyChar = snapKey(name)
+  XB.db.lastBuddyChar = key
 end
 
 -- What the UI shows about the buddy: live data if we have it, else the last snapshot.
@@ -158,6 +188,11 @@ local function onMessage(prefix, text, _, senderID)
     XB.Debug("  rejected: '%s' is not in our group", tostring(msg.name))
     return
   end
+  -- the message may carry only the first name; Battle.net knows the full one of his current character
+  if res.charName and C.IsFullName(res.charName) and not C.IsFullName(msg.name)
+    and C.NamesMatch(res.charName, msg.name) then
+    msg.name = res.charName
+  end
   XB.Debug("  accepted %s from %s: lvl %d xp %d/%d", msg.kind, msg.name, msg.level, msg.xp, msg.xpMax)
 
   S.state.buddy = msg
@@ -185,9 +220,12 @@ local function levelFallback(res)
   end
   if not snap or level > snap.level then
     -- we only know the level, so the snapshot is the start of that level
-    XB.db.snaps[snapKey(name)] = { name = name, level = level, xp = 0, xpMax = 0, progress = level, t = time() }
+    local key = resolveKey(name)
+    XB.db.snaps[key] = { name = name, level = level, xp = 0, xpMax = 0, progress = level, t = time() }
+    XB.db.lastBuddyChar = key
+  else
+    XB.db.lastBuddyChar = resolveKey(name)
   end
-  XB.db.lastBuddyChar = snapKey(name)
 end
 
 local function noReply()

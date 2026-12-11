@@ -188,6 +188,26 @@ check("surname: stranger group is not the buddy", S.state.status == "apart")
 world.friend.charName = "Vasya"
 world.grouped = { Vasya = true }
 
+-- 7e. two alts with the same first name keep separate snapshots
+world.friend.charName = "Vasya Pupkin"
+world.grouped = { Vasya = true }
+world.me.level = 10
+S.Check(true)
+deliver(Logic.Encode("R", "Vasya", 20, 100, 1000))
+check("short name promoted to the full Battle.net name", XB.db.snaps["vasya pupkin"] and XB.db.snaps["vasya pupkin"].name == "Vasya Pupkin")
+check("old short snapshot upgraded, not duplicated", XB.db.snaps.vasya == nil)
+world.grouped = {}
+bnFrame.OnEvent(bnFrame, "GROUP_ROSTER_UPDATE"); advance(3)
+world.friend.charName = "Vasya Ivanov"
+world.grouped = { Vasya = true }
+bnFrame.OnEvent(bnFrame, "GROUP_ROSTER_UPDATE"); advance(3)
+local alertsBefore = alerts()
+deliver(Logic.Encode("R", "Vasya", 5, 0, 500))
+check("second alt gets its own snapshot", XB.db.snaps["vasya ivanov"] ~= nil and XB.db.snaps["vasya pupkin"].level == 20)
+check("new alt is a first sync, not an alert", alerts() == alertsBefore)
+world.friend.charName = "Vasya"
+world.grouped = { Vasya = true }
+
 -- 8. offline / not a friend
 world.friend.online = false
 bnFrame.OnEvent(bnFrame, "BN_FRIEND_INFO_CHANGED"); advance(3)
