@@ -141,13 +141,36 @@ function C.SendGameData(res, prefix, data)
 end
 
 -- Is the character with this name in our party or raid? (name nil: any group counts)
-function C.IsInGroupWith(name)
-  if not (IsInGroup and IsInGroup()) then return false end
+-- lenient: the name came from Battle.net and may be spelt differently, so in a duo accept the other player.
+-- Names from Battle.net and from UnitName can differ in realm suffix, case and the kind of space.
+local function normName(n)
+  if not n then return "" end
+  n = n:gsub("%-.*$", ""):gsub("\194\160", " "):gsub("%s+", " ")
+  return n:lower()
+end
+
+function C.IsInGroupWith(name, lenient)
+  local grouped = IsInGroup and IsInGroup()
+  if not grouped then
+    XB.Debug("IsInGroupWith('%s'): we are not in any group", tostring(name))
+    return false
+  end
   if not name or name == "" then return true end
   local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
+  local want = normName(name)
+  local seen = {}
   for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
     local n = UnitName(prefix .. i)
-    if n and n == name then return true end
+    if n then
+      seen[#seen + 1] = n
+      if normName(n) == want then return true end
+    end
+  end
+  XB.Debug("IsInGroupWith('%s'): not found among %s members [%s]", tostring(name), prefix, table.concat(seen, ", "))
+  -- A duo: if exactly one other player is in the party, he is the buddy, whatever his name looks like.
+  if lenient and prefix == "party" and #seen == 1 then
+    XB.Debug("  duo party: taking '%s' as the buddy", seen[1])
+    return true
   end
   return false
 end

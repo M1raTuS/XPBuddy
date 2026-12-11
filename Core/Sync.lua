@@ -188,7 +188,7 @@ local function noReply()
   XB.Debug("noReply check: synced=%s", tostring(S.state.synced))
   if S.state.synced then return end
   local res = C.FindBuddy(XB.db.buddy)
-  if not res or not res.gameAccountID or not C.IsInGroupWith(res.charName) then return end
+  if not res or not res.gameAccountID or not C.IsInGroupWith(res.charName, true) then return end
   setStatus("noaddon")
   if GetTime() - lastNag < NAG_GAP then return end
   lastNag = GetTime()
@@ -208,7 +208,7 @@ function S.Check(force)
   local res = C.FindBuddy(XB.db.buddy)
   if not res then st.synced = false; return setStatus("notfriend") end
   if not res.gameAccountID then st.synced = false; return setStatus("offline") end
-  if not C.IsInGroupWith(res.charName) then
+  if not C.IsInGroupWith(res.charName, true) then
     XB.Debug("buddy character '%s' is not in our group", tostring(res.charName))
     st.synced = false
     return setStatus("apart")

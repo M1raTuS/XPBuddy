@@ -166,6 +166,17 @@ S.Check(true)
 check("Battle.net app only counts as offline", S.state.status == "offline")
 world.friend.client = nil
 
+-- 7c. name quirks: realm suffix, case, non-breaking space; and a duo with a different name
+world.friend.charName = "Va\194\160sya-Realm"
+world.grouped = { ["va sya"] = true }
+S.Check(true)
+check("nbsp/case/realm tolerated", S.state.status == "waiting")
+world.friend.charName = "Totally Different"
+world.grouped = { Vasya = true }
+S.Check(true)
+check("duo accepted despite name mismatch", S.state.status == "waiting" or S.state.status == "synced" or S.state.status == "noaddon")
+world.friend.charName = "Vasya"
+
 -- 8. offline / not a friend
 world.friend.online = false
 bnFrame.OnEvent(bnFrame, "BN_FRIEND_INFO_CHANGED"); advance(3)
