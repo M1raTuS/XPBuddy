@@ -7,7 +7,7 @@ local Logic = {}
 XB.Logic = Logic
 
 Logic.PROTOCOL = 2
-Logic.EPS = 0.005 -- below ~0.5% of a level we call it measurement noise
+Logic.EPS = 0.0001 -- 0.01% of a level: any real kill counts, only float dust is ignored
 
 -- Progress = level + fraction of the current level. Comparable across level-ups.
 function Logic.Progress(level, xp, xpMax)
@@ -90,6 +90,18 @@ function Logic.Evaluate(snap, cur)
   local d = cur.progress - snap.progress
   if d > Logic.EPS then return { result = "solo", delta = d } end
   return { result = "clean", delta = d }
+end
+
+
+-- Raw XP between two points (a earlier, b later). Whole levels in between are taken from the learned
+-- xpTable; an unknown level falls back to b.xpMax (close enough for an alert text).
+function Logic.XpBetween(a, b, xpTable)
+  if not a or not b then return 0 end
+  if b.level == a.level then return math.max(0, (b.xp or 0) - (a.xp or 0)) end
+  if b.level < a.level then return 0 end
+  local total = math.max(0, (a.xpMax or 0) - (a.xp or 0)) + (b.xp or 0)
+  for l = a.level + 1, b.level - 1 do total = total + ((xpTable and xpTable[l]) or b.xpMax or 0) end
+  return total
 end
 
 -- Fallback when the buddy has no addon: only the level is known (from Battle.net).

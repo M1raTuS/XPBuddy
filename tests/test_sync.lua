@@ -367,7 +367,7 @@ check("snapshot stays at the moment we parted", XB.db.snaps.vasya.progress == sn
 regroup()
 check("new handshake on regroup", lastSent().kind == "H")
 deliver(enc("R", "Vasya", 11, 450, 1100))
-check("summary on regroup", countLog("levelled") >= 1)
+check("summary on regroup", countLog("WITHOUT you (was") >= 1)
 check("snapshot moves on once together", XB.db.snaps.vasya.progress > snapAtParting)
 
 -- watching outside the group switched off: apart means ignored

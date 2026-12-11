@@ -176,7 +176,7 @@ local function firstSync(msg)
   if r.result == "first" then
     S.Info(string.format(L.ALERT_FIRST, msg.name, F.Progress(msg.progress), F.Progress(mine)))
   elseif r.result == "solo" then
-    S.Alert(string.format(L.ALERT_SOLO, msg.name, F.Delta(r.delta), F.Progress(snap.progress), F.Progress(msg.progress)))
+    S.Alert(string.format(L.ALERT_SOLO, msg.name, F.Num(Logic.XpBetween(snap, msg, XB.db.xpTable)), F.Delta(r.delta), F.Progress(snap.progress), F.Progress(msg.progress)))
   else
     S.Info(string.format(L.ALERT_CLEAN, msg.name, F.Progress(msg.progress)), "ok")
   end
@@ -273,7 +273,7 @@ end
 
 -- ===== XP gap inside a shared session, and following him while apart =====
 
-local APART_STEP = 0.03   -- while he levels alone, shout again each time he gains this much more
+local APART_STEP = 0.01   -- while he levels alone, shout again each time he gains this much more (1% of a level)
 
 -- Progress each of us gained since this shared session began. nil when there is no session.
 function S.SessionGains()
@@ -321,7 +321,7 @@ local function handleApart(msg, trusted)
   local d = msg.progress - snap.progress
   if d > Logic.EPS and (st.apartAlerted == nil or d - st.apartAlerted >= APART_STEP) then
     st.apartAlerted = d
-    S.Alert(string.format(XB.L.ALERT_APART, msg.name, XB.Format.Delta(d)))
+    S.Alert(string.format(XB.L.ALERT_APART, msg.name, XB.Format.Num(Logic.XpBetween(snap, msg, XB.db.xpTable)), XB.Format.Delta(d)))
   end
 end
 

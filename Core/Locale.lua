@@ -36,7 +36,7 @@ local en = {
   STATUS_SYNCED = "Synced",
   STATUS_WATCHING = "Not in your group: watching his XP",
   GAINS = "This session: you %s, buddy %s",
-  ALERT_APART = "%s is levelling WITHOUT you: +%s since you parted!",
+  ALERT_APART = "%s is getting XP WITHOUT you: +%s XP (%s) since you parted!",
   ALERT_GAP_BUDDY = "This session %s gained %s more than you (he %s, you %s)!",
   ALERT_GAP_ME = "This session you gained %s more than %s (you %s, he %s).",
   OPT_WATCH = "Watch him when not in my group",
@@ -55,7 +55,7 @@ local en = {
   FMT_DELTA_PCT = "%.1f%% of a level",
 
   ALERT_FIRST = "First sync: %s is %s, you are %s.",
-  ALERT_SOLO = "%s levelled %s WITHOUT you (was %s, now %s)!",
+  ALERT_SOLO = "%s gained %s XP (%s) WITHOUT you (was %s, now %s)!",
   ALERT_CLEAN = "%s did not level without you (%s).",
   ALERT_AHEAD = "%s is ahead of you by %s.",
   ALERT_BEHIND = "You are ahead of %s by %s.",
@@ -129,7 +129,7 @@ local ru = {
   STATUS_SYNCED = "Сверено",
   STATUS_WATCHING = "Не в группе: слежу за его опытом",
   GAINS = "За сессию: ты %s, напарник %s",
-  ALERT_APART = "%s качается БЕЗ тебя: +%s с тех пор, как вы разошлись!",
+  ALERT_APART = "%s получает опыт БЕЗ тебя: +%s опыта (%s) с тех пор, как вы разошлись!",
   ALERT_GAP_BUDDY = "За эту сессию %s набрал на %s больше тебя (он %s, ты %s)!",
   ALERT_GAP_ME = "За эту сессию ты набрал на %s больше, чем %s (ты %s, он %s).",
   OPT_WATCH = "Следить, когда он не в группе",
@@ -148,7 +148,7 @@ local ru = {
   FMT_DELTA_PCT = "%.1f%% уровня",
 
   ALERT_FIRST = "Первая сверка: %s — %s, ты — %s.",
-  ALERT_SOLO = "%s накачал %s БЕЗ тебя (было %s, стало %s)!",
+  ALERT_SOLO = "%s набрал %s опыта (%s) БЕЗ тебя (было %s, стало %s)!",
   ALERT_CLEAN = "%s без тебя не качался (%s).",
   ALERT_AHEAD = "%s впереди тебя на %s.",
   ALERT_BEHIND = "Ты впереди %s на %s.",
@@ -212,6 +212,13 @@ end
 
 -- "lvl 12 + 34%"
 XB.Format = {}
+-- 12345 -> "12 345"
+function XB.Format.Num(n)
+  local s = tostring(math.floor((n or 0) + 0.5))
+  local r = s:reverse():gsub("(%d%d%d)", "%1 "):reverse()
+  return (r:gsub("^ ", ""))
+end
+
 function XB.Format.Progress(p)
   local level, frac = XB.Logic.Split(p)
   return string.format(XB.L.FMT_PROGRESS, level, math.floor(frac * 100))

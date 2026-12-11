@@ -25,7 +25,7 @@ local GLOBAL_DEFAULTS = {
   debug = false,
   fontSize = 12,
   watchApart = true,          -- keep following the buddy's XP while he is not in our group
-  gapAlert = 0.10,            -- alert when one of us gains this much more (fraction of a level) in a session; 0 = off
+  gapAlert = 0.05,            -- alert when one of us gains this much more (fraction of a level) in a session; 0 = off
   scale = 1,
   minimap = { hide = false },
   window = { point = "CENTER", x = 0, y = 0 },
