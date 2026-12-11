@@ -149,6 +149,12 @@ local function normName(n)
   return n:lower()
 end
 
+-- Forever characters have a first name and a surname ("Oõ Ax"). Battle.net gives the full name,
+-- UnitName may give only the first one. The first word is the part both agree on.
+function C.NameKey(n)
+  return normName(n):match("^%s*(%S+)") or ""
+end
+
 function C.IsInGroupWith(name, lenient)
   local grouped = IsInGroup and IsInGroup()
   if not grouped then
@@ -157,13 +163,13 @@ function C.IsInGroupWith(name, lenient)
   end
   if not name or name == "" then return true end
   local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
-  local want = normName(name)
+  local want = C.NameKey(name)
   local seen = {}
   for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
     local n = UnitName(prefix .. i)
     if n then
       seen[#seen + 1] = n
-      if normName(n) == want then return true end
+      if C.NameKey(n) == want then return true end
     end
   end
   XB.Debug("IsInGroupWith('%s'): not found among %s members [%s]", tostring(name), prefix, table.concat(seen, ", "))

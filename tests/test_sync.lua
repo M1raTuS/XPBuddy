@@ -96,13 +96,13 @@ check("hello carries my progress", lastSent().name == "Serega" and lastSent().le
 check("status waiting", S.state.status == "waiting")
 deliver(Logic.Encode("R", "Vasya", 10, 500, 1000))
 check("synced after reply", S.state.status == "synced" and S.state.synced)
-check("snapshot saved", XB.db.snaps.Vasya and math.abs(XB.db.snaps.Vasya.progress - 10.5) < 1e-6)
+check("snapshot saved", XB.db.snaps.vasya and math.abs(XB.db.snaps.vasya.progress - 10.5) < 1e-6)
 check("first sync is not an alert", alerts() == 0)
 
 -- 2. in-session updates keep the snapshot fresh, never alert
 advance(2)
 deliver(Logic.Encode("U", "Vasya", 10, 700, 1000))
-check("update refreshes snapshot", math.abs(XB.db.snaps.Vasya.progress - 10.7) < 1e-6)
+check("update refreshes snapshot", math.abs(XB.db.snaps.vasya.progress - 10.7) < 1e-6)
 check("no alert on update", alerts() == 0)
 
 -- 3. his hello gets an answer
@@ -120,7 +120,7 @@ check("new hello on regroup", lastSent().kind == "H")
 deliver(Logic.Encode("R", "Vasya", 11, 300, 1100))
 check("solo levelling raises an alert", alerts() == 1)
 check("alert names the culprit", XB.db.log[1].text:find("Vasya", 1, true) ~= nil)
-check("snapshot moved forward", XB.db.snaps.Vasya.level == 11)
+check("snapshot moved forward", XB.db.snaps.vasya.level == 11)
 
 -- 5. clean session: nothing gained alone
 world.grouped = {}
@@ -135,11 +135,11 @@ world.grouped = {}
 bnFrame.OnEvent(bnFrame, "GROUP_ROSTER_UPDATE"); advance(3)
 world.grouped = { Vasya = true }
 bnFrame.OnEvent(bnFrame, "GROUP_ROSTER_UPDATE"); advance(3)
-local snapBefore = XB.db.snaps.Vasya.progress
+local snapBefore = XB.db.snaps.vasya.progress
 deliver(Logic.Encode("R", "Vasya", 40, 0, 1000), 999)       -- wrong sender
-check("wrong sender ignored", XB.db.snaps.Vasya.progress == snapBefore and not S.state.synced)
+check("wrong sender ignored", XB.db.snaps.vasya.progress == snapBefore and not S.state.synced)
 deliver(Logic.Encode("R", "Stranger", 40, 0, 1000))          -- not in our group
-check("non-group character ignored", XB.db.snaps.Stranger == nil)
+check("non-group character ignored", XB.db.snaps.stranger == nil)
 deliver("garbage")
 check("garbage ignored", not S.state.synced)
 
@@ -149,7 +149,7 @@ advance(11)
 check("noaddon status", S.state.status == "noaddon")
 check("noaddon counted", XB.db.noAddonCount == 1)
 check("noaddon + level-up alerts", alerts() == 3)     -- solo(1) + noaddon + level fallback
-check("level snapshot updated", XB.db.snaps.Vasya.level == 12)
+check("level snapshot updated", XB.db.snaps.vasya.level == 12)
 advance(30)
 check("nag is throttled", XB.db.noAddonCount == 1)
 advance(40)
@@ -176,6 +176,17 @@ world.grouped = { Vasya = true }
 S.Check(true)
 check("duo accepted despite name mismatch", S.state.status == "waiting" or S.state.status == "synced" or S.state.status == "noaddon")
 world.friend.charName = "Vasya"
+
+-- 7d. Forever names: Battle.net says "Vasya Pupkin", the group says "Vasya"; three players, no duo shortcut
+world.friend.charName = "Vasya Pupkin"
+world.grouped = { Vasya = true, Petya = true }
+S.Check(true)
+check("surname: first-word match in a 3-man group", S.state.status == "waiting")
+world.grouped = { Kolya = true, Petya = true }
+S.Check(true)
+check("surname: stranger group is not the buddy", S.state.status == "apart")
+world.friend.charName = "Vasya"
+world.grouped = { Vasya = true }
 
 -- 8. offline / not a friend
 world.friend.online = false

@@ -59,12 +59,18 @@ end
 
 -- ===== snapshots =====
 
+-- Snapshots are keyed by the first word of the name: the addon path (UnitName) and the Battle.net
+-- path (full "Name Surname") must land on the same key.
+local function snapKey(name) return C.NameKey(name) end
+
+local function getSnap(name) return XB.db.snaps[snapKey(name)] end
+
 local function saveSnap(name, level, xp, xpMax)
-  XB.db.snaps[name] = {
-    level = level, xp = xp, xpMax = xpMax,
+  XB.db.snaps[snapKey(name)] = {
+    name = name, level = level, xp = xp, xpMax = xpMax,
     progress = Logic.Progress(level, xp, xpMax), t = time(),
   }
-  XB.db.lastBuddyChar = name
+  XB.db.lastBuddyChar = snapKey(name)
 end
 
 -- What the UI shows about the buddy: live data if we have it, else the last snapshot.
@@ -73,10 +79,10 @@ function S.GetBuddyView()
   if live and S.state.synced then
     return { name = live.name, level = live.level, xp = live.xp, xpMax = live.xpMax, live = true }
   end
-  local name = XB.db.lastBuddyChar
-  local snap = name and XB.db.snaps[name]
+  local key = XB.db.lastBuddyChar
+  local snap = key and XB.db.snaps[key]
   if snap then
-    return { name = name, level = snap.level, xp = snap.xp, xpMax = snap.xpMax, live = false, t = snap.t }
+    return { name = snap.name or key, level = snap.level, xp = snap.xp, xpMax = snap.xpMax, live = false, t = snap.t }
   end
 end
 
@@ -112,7 +118,7 @@ end
 
 local function firstSync(msg)
   local L, F = XB.L, XB.Format
-  local snap = XB.db.snaps[msg.name]
+  local snap = getSnap(msg.name)
   local r = Logic.Evaluate(snap, msg)
   local mine = S.MyProgress()
 
@@ -170,7 +176,7 @@ local function levelFallback(res)
   local L = XB.L
   local name, level = res.charName, res.level
   if not name or not level or level <= 0 then return end
-  local snap = XB.db.snaps[name]
+  local snap = getSnap(name)
   local verdict = Logic.EvaluateLevel(snap and snap.level, level)
   if verdict == "solo" then
     S.Alert(string.format(L.ALERT_NOADDON_LEVEL, name, snap.level, level))
@@ -179,9 +185,9 @@ local function levelFallback(res)
   end
   if not snap or level > snap.level then
     -- we only know the level, so the snapshot is the start of that level
-    XB.db.snaps[name] = { level = level, xp = 0, xpMax = 0, progress = level, t = time() }
+    XB.db.snaps[snapKey(name)] = { name = name, level = level, xp = 0, xpMax = 0, progress = level, t = time() }
   end
-  XB.db.lastBuddyChar = name
+  XB.db.lastBuddyChar = snapKey(name)
 end
 
 local function noReply()
