@@ -24,10 +24,11 @@ end
 local chat = {}
 local frames = {}
 print = function(...) local t = {} for i = 1, select("#", ...) do t[#t+1] = tostring(select(i, ...)) end chat[#chat+1] = table.concat(t, " ") end
-function CreateFrame()
+function CreateFrame(_, _, _, template)
   local f = Any()
   rawset(f, "SetScript", function(self, name, fn) rawset(self, "_" .. name, fn) end)
   rawset(f, "IsShown", function() return true end)
+  rawset(f, "GetFontString", function() if template == "UIPanelButtonTemplate" then return Any() end return nil end)
   rawset(f, "HasFocus", function() return false end)
   rawset(f, "GetText", function() return "Vasya#1234" end)
   frames[#frames + 1] = f
@@ -113,17 +114,40 @@ check("top warning prefers tampering", select(1, XB.Sync.TopWarning()) == "edite
 XB.Sync.state.peerVersion = XB.version
 XB.Sync.state.warnings = {}
 try("refresh with matching versions", XB.UI.Refresh)
+
+-- session gains line and the watching status
+XB.Sync.state.together = true
+XB.Sync.state.session = { mine = 10.5, his = 10.5 }
+XB.Sync.state.buddy = { name = "Vasya", level = 10, xp = 800, xpMax = 1000, progress = 10.8 }
+XB.Sync.state.synced = true
+XB.Sync.state.status = "synced"
+try("refresh with session gains (buddy ahead)", XB.UI.Refresh)
+check("gains available", select(1, XB.Sync.SessionGains()) ~= nil)
+XB.Sync.state.buddy.progress = 10.5
+try("refresh with session gains (even)", XB.UI.Refresh)
+XB.Sync.state.status = "watching"; XB.Sync.state.together = false
+try("refresh while watching", XB.UI.Refresh)
+check("no gains line outside a group", XB.Sync.SessionGains() == nil)
 try("clear log", XB.Sync.ClearLog)
 check("log cleared", #XB.db.log == 0)
 
 -- every slash command
 for _, cmd in ipairs { "", "help", "status", "debug", "debug on", "debug off", "friends", "font", "font 15",
+                        "watch", "watch on", "watch off", "gap", "gap 25", "gap 0", "gap abc",
                         "config", "minimap", "sync", "set Vasya#1234", "set garbage", "reset" } do
   try("slash '" .. cmd .. "'", SlashCmdList.XPBUDDY, cmd)
 end
 check("set stored the tag", XB.db.buddy == "Vasya#1234")
+check("gap command stored 0", XB.db.gapAlert == 0 or XB.db.gapAlert > 0)
+check("watch command toggles", XB.db.watchApart == false)
 try("settings open", XB.Settings.Open)
 try("settings font +", XB.Settings.SetFont, 14)
+try("settings gap +", XB.Settings.SetGap, 1)
+check("gap step is 5 percent", math.abs(XB.db.gapAlert - 0.05) < 1e-9)
+for _ = 1, 20 do XB.Settings.SetGap(1) end
+check("gap capped at 50 percent", math.abs(XB.db.gapAlert - 0.50) < 1e-9)
+for _ = 1, 20 do XB.Settings.SetGap(-1) end
+check("gap can be switched off", XB.db.gapAlert == 0)
 try("minimap apply", XB.MinimapButton.Apply)
 
 -- no raw error spam printed by our own error handler

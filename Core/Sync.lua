@@ -19,7 +19,10 @@ local UPDATE_GAP = 1    -- min seconds between XP updates we send
 local RETRY_EVERY = 60  -- how often we retry while waiting / no addon
 
 -- status: idle | notfriend | offline | apart | waiting | synced | noaddon
-S.state = { status = "idle", synced = false, buddy = nil, warnings = {}, peerVersion = nil }
+-- together: we and the buddy are in one group right now (nil = unknown yet)
+-- session:  { mine, his } progress when this shared session began (for the XP gap check)
+S.state = { status = "idle", synced = false, buddy = nil, warnings = {}, peerVersion = nil,
+            together = nil, session = nil, gapState = nil, apartAlerted = nil }
 
 local lastHello, lastNag, lastUpdate = -1000, -1000, -1000
 local updatePending = false
@@ -268,6 +271,60 @@ local function verify(msg, res, prev)
   return #problems == 0
 end
 
+-- ===== XP gap inside a shared session, and following him while apart =====
+
+local APART_STEP = 0.03   -- while he levels alone, shout again each time he gains this much more
+
+-- Progress each of us gained since this shared session began. nil when there is no session.
+function S.SessionGains()
+  local st = S.state
+  if not (st.session and st.buddy and st.together) then return nil end
+  return S.MyProgress() - st.session.mine, st.buddy.progress - st.session.his
+end
+
+-- In one group we should gain about the same. A growing gap means one of us earns outside the party.
+local function checkGap()
+  local st = S.state
+  local threshold = XB.db.gapAlert or 0
+  if threshold <= 0 then return end
+  local mine, his = S.SessionGains()
+  if not mine then return end
+  local L, F = XB.L, XB.Format
+  local function pct(d) return string.format("%+.1f%%", d * 100) end
+  local diff = his - mine
+  if diff >= threshold then
+    if st.gapState ~= "buddy" then
+      st.gapState = "buddy"
+      S.Alert(string.format(L.ALERT_GAP_BUDDY, st.buddy.name, F.Delta(diff), pct(his), pct(mine)))
+    end
+  elseif diff <= -threshold then
+    if st.gapState ~= "me" then
+      st.gapState = "me"
+      S.Info(string.format(L.ALERT_GAP_ME, F.Delta(-diff), st.buddy.name, pct(mine), pct(his)))
+    end
+  elseif math.abs(diff) < threshold / 2 then
+    st.gapState = nil   -- back to even: arm the alert again
+  end
+  XB:Fire("STATE")
+end
+
+-- He is online but not in our group: any XP he gains now is XP he gains WITHOUT us.
+-- The snapshot is left as it was when we parted, so the summary on the next regroup still works.
+local function handleApart(msg, trusted)
+  local st = S.state
+  local snap = getSnap(msg.name)
+  if not snap then
+    if trusted then saveSnap(msg.name, msg.level, msg.xp, msg.xpMax) end  -- nothing to compare yet
+    return
+  end
+  if not trusted then return end
+  local d = msg.progress - snap.progress
+  if d > Logic.EPS and (st.apartAlerted == nil or d - st.apartAlerted >= APART_STEP) then
+    st.apartAlerted = d
+    S.Alert(string.format(XB.L.ALERT_APART, msg.name, XB.Format.Delta(d)))
+  end
+end
+
 local function onMessage(prefix, text, _, senderID)
   XB.Debug("BN_CHAT_MSG_ADDON prefix=%s sender=%s text='%s'", tostring(prefix), tostring(senderID), tostring(text))
   if prefix ~= PREFIX then return end
@@ -288,9 +345,10 @@ local function onMessage(prefix, text, _, senderID)
     return
   end
 
-  -- ... and only while he is really in our group
-  if not C.IsInGroupWith(msg.name) then
-    XB.Debug("  rejected: '%s' is not in our group", tostring(msg.name))
+  -- ... inside our group, or anywhere when we follow him outside it
+  local together = C.IsInGroupWith(msg.name)
+  if not together and not XB.db.watchApart then
+    XB.Debug("  rejected: '%s' is not in our group (watching outside the group is off)", tostring(msg.name))
     return
   end
   -- the message may carry only the first name; Battle.net knows the full one of his current character
@@ -302,17 +360,30 @@ local function onMessage(prefix, text, _, senderID)
 
   local trusted = verify(msg, res, getSnap(msg.name))
 
-  S.state.buddy = msg
-  if not S.state.synced then
-    S.state.synced = true
-    firstSync(msg)
-  end
-  if trusted then
-    saveSnap(msg.name, msg.level, msg.xp, msg.xpMax)
+  local st = S.state
+  st.buddy = msg
+  st.together = together
+  if together then
+    if not st.synced then
+      st.synced = true
+      st.session = { mine = S.MyProgress(), his = msg.progress }
+      st.gapState = nil
+      st.apartAlerted = nil
+      firstSync(msg)
+    end
+    if trusted then
+      saveSnap(msg.name, msg.level, msg.xp, msg.xpMax)
+    else
+      XB.Debug("  numbers failed the sanity checks: snapshot NOT updated")
+    end
+    checkGap()
+    setStatus("synced")
   else
-    XB.Debug("  numbers failed the sanity checks: snapshot NOT updated")
+    st.synced = true
+    st.session = nil
+    handleApart(msg, trusted)
+    setStatus("watching")
   end
-  setStatus("synced")
   if msg.kind == "H" then S.Send("R") end
 end
 
@@ -339,11 +410,16 @@ local function levelFallback(res)
   end
 end
 
-local function noReply()
+-- Each hello gets a number; a check that belongs to an older hello must not fire during a newer handshake.
+local helloId = 0
+
+local function noReply(id)
+  if id ~= helloId then return end
   XB.Debug("noReply check: synced=%s", tostring(S.state.synced))
   if S.state.synced then return end
   local res = C.FindBuddy(XB.db.buddy)
-  if not res or not res.gameAccountID or not C.IsInGroupWith(res.charName, true) then return end
+  if not res or not res.gameAccountID then return end
+  if not XB.db.watchApart and not C.IsInGroupWith(res.charName, true) then return end
   setStatus("noaddon")
   if GetTime() - lastNag < NAG_GAP then return end
   lastNag = GetTime()
@@ -363,6 +439,7 @@ function S.Check(force)
     st.synced = false
     st.warnings = {}
     st.levelSuspect = nil
+    st.together, st.session, st.gapState, st.apartAlerted = nil, nil, nil, nil
     return setStatus(status)
   end
   if not XB.db.buddy or XB.db.buddy == "" then return leave("idle") end
@@ -370,18 +447,34 @@ function S.Check(force)
   local res = C.FindBuddy(XB.db.buddy)
   if not res then return leave("notfriend") end
   if not res.gameAccountID then return leave("offline") end
-  if not C.IsInGroupWith(res.charName, true) then
+
+  local together = C.IsInGroupWith(res.charName, true)
+  if not together and not XB.db.watchApart then
     XB.Debug("buddy character '%s' is not in our group", tostring(res.charName))
     return leave("apart")
   end
+  if st.together ~= nil and st.together ~= together then
+    -- we just joined or left his group: shake hands again and compare afresh
+    XB.Debug("group state changed: together=%s", tostring(together))
+    lastHello = -1000   -- a real change: do not let the anti-spam gap swallow the new handshake
+    st.synced = false
+    st.apartAlerted = nil
+    if not together then st.session = nil end
+  end
+  st.together = together
 
   if st.synced and not force then return end
-  if not force and GetTime() - lastHello < HELLO_GAP then return end
+  if not force and GetTime() - lastHello < HELLO_GAP then
+    C.After(HELLO_GAP, function() S.Check(false) end)   -- too soon: try again when the gap has passed
+    return
+  end
   lastHello = GetTime()
   st.synced = false
   if S.Send("H") then
     setStatus("waiting")
-    C.After(REPLY_WAIT, noReply)
+    helloId = helloId + 1
+    local id = helloId
+    C.After(REPLY_WAIT, function() noReply(id) end)
   else
     XB.Debug("hello was not sent, staying in the previous status")
   end
@@ -431,9 +524,10 @@ function mod:Init()
       onMessage(...)
     elseif event == "PLAYER_XP_UPDATE" then
       learnMine()
+      checkGap()
       sendUpdate()
     elseif event == "PLAYER_LEVEL_UP" then
-      C.After(1, function() learnMine(); sendUpdate() end)
+      C.After(1, function() learnMine(); checkGap(); sendUpdate() end)
     elseif event == "PLAYER_ENTERING_WORLD" then
       learnMine()
       checkSoon(3)

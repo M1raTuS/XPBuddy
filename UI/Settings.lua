@@ -85,23 +85,46 @@ local function create()
     if XB.MinimapButton then XB.MinimapButton.Apply() end
     S.Update()
   end)
-  f.sound = checkbox(f, -164, function()
+  f.sound = checkbox(f, -160, function()
     XB.db.sound = not XB.db.sound
     S.Update()
   end)
 
   f.fontLabel = label(f, "GameFontNormalSmall")
-  f.fontLabel:SetPoint("TOPLEFT", 18, -198)
+  f.watch = checkbox(f, -184, function()
+    XB.db.watchApart = not XB.db.watchApart
+    XB.Sync.Check(true)
+    S.Update()
+  end)
+
+  f.gapLabel = label(f, "GameFontNormalSmall")
+  f.gapLabel:SetPoint("TOPLEFT", 18, -218)
+  f.gapDown = button(f, 30, "-", function() S.SetGap(-1) end)
+  f.gapDown:SetPoint("TOPLEFT", 18, -234)
+  f.gapValue = label(f)
+  f.gapValue:SetPoint("LEFT", f.gapDown, "RIGHT", 10, 0)
+  f.gapUp = button(f, 30, "+", function() S.SetGap(1) end)
+  f.gapUp:SetPoint("LEFT", f.gapDown, "RIGHT", 70, 0)
+
+  f.fontLabel = label(f, "GameFontNormalSmall")
+  f.fontLabel:SetPoint("TOPLEFT", 18, -268)
   f.fontDown = button(f, 30, "-", function() S.SetFont(XB.UI.FontSize() - 1) end)
-  f.fontDown:SetPoint("TOPLEFT", 18, -214)
+  f.fontDown:SetPoint("TOPLEFT", 18, -284)
   f.fontValue = label(f)
   f.fontValue:SetPoint("LEFT", f.fontDown, "RIGHT", 10, 0)
   f.fontUp = button(f, 30, "+", function() S.SetFont(XB.UI.FontSize() + 1) end)
   f.fontUp:SetPoint("LEFT", f.fontDown, "RIGHT", 50, 0)
 
-  f:SetHeight(256)
+  f:SetHeight(322)
   f:Hide()
   S.frame = f
+end
+
+-- step: +1 / -1 = 5 percent of a level; 0 switches the alert off
+function S.SetGap(step)
+  local pct = math.floor((XB.db.gapAlert or 0) * 100 + 0.5) + step * 5
+  XB.db.gapAlert = math.max(0, math.min(50, pct)) / 100
+  S.Update()
 end
 
 function S.SetFont(value)
@@ -125,12 +148,17 @@ function S.Update()
   f.minimap:SetChecked(not XB.db.minimap.hide)
   f.sound.label:SetText(L.OPT_SOUND)
   f.sound:SetChecked(XB.db.sound)
+  f.watch.label:SetText(L.OPT_WATCH)
+  f.watch:SetChecked(XB.db.watchApart)
+  f.gapLabel:SetText(L.OPT_GAP)
+  local gap = math.floor((XB.db.gapAlert or 0) * 100 + 0.5)
+  f.gapValue:SetText(gap > 0 and (gap .. "%") or "off")
   f.fontLabel:SetText(L.OPT_FONT)
   f.fontValue:SetText(tostring(XB.UI.FontSize()))
 
   -- Russian labels need a font with Cyrillic; keep each label's own size
   local path = XB.UI.FontPath()
-  for _, fs in ipairs({ f.title, f.tagLabel, f.langLabel, f.fontLabel, f.fontValue,
+  for _, fs in ipairs({ f.title, f.tagLabel, f.langLabel, f.fontLabel, f.fontValue, f.gapLabel, f.gapValue, f.watch.label,
                         f.minimap.label, f.sound.label, f.save:GetFontString() }) do
     local _, size = fs:GetFont()
     fs:SetFont(path, tonumber(size) or 12, "")

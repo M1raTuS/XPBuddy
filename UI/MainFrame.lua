@@ -15,6 +15,7 @@ local STATUS_COLOR = {
   apart    = { 0.7, 0.7, 0.7 },
   offline  = { 0.7, 0.7, 0.7 },
   notfriend = { 1, 0.5, 0.2 },
+  watching = { 0.5, 0.85, 0.75 },
   idle     = { 0.7, 0.7, 0.7 },
 }
 
@@ -137,12 +138,13 @@ function UI.ApplyFont()
   set(f.title, 2)
   for _, row in ipairs({ f.me, f.buddy }) do set(row.name, 1); set(row.info); set(row.barText, -1) end
   set(f.status, 1)
+  set(f.gain, -1)
   set(f.warn, 0)
   set(f.counter, -2)
   set(f.logTitle, -1)
   set(f.version, -3)
   for _, r in ipairs(f.logRows) do set(r.time, -2); set(r.text, -1) end
-  f.clear:GetFontString():SetFont(path, math.max(size - 3, 8), "")
+  f.clear.label:SetFont(path, math.max(size - 3, 8), "")
 
   -- layout, top to bottom
   local width = math.max(340, 340 + (size - 12) * 14)
@@ -155,6 +157,11 @@ function UI.ApplyFont()
     row.bar:SetSize(width - 36, barH)
     y = y - (size + 7) - barH - 10
   end
+
+  f.gain:ClearAllPoints()
+  f.gain:SetPoint("TOPLEFT", 18, y + 4)
+  f.gain:SetPoint("TOPRIGHT", -18, y + 4)
+  y = y - (size + 3)
 
   f.status:ClearAllPoints()
   f.status:SetPoint("TOPLEFT", 18, y)
@@ -199,6 +206,7 @@ function UI.ApplyFont()
   y = y - (LOG_ROWS * rowH + 8)
 
   f:SetSize(width, -y + 26)
+  UI.laidOut = true
   UI.Refresh()
 end
 
@@ -245,6 +253,10 @@ local function create()
   f.me = createRow(f, { 0.25, 0.55, 1 })
   f.buddy = createRow(f, { 0.3, 0.85, 0.35 })
 
+  f.gain = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.gain:SetJustifyH("LEFT")
+  f.gain:SetWordWrap(false)
+
   f.status = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   f.status:SetJustifyH("LEFT")
   f.status:SetWordWrap(false)
@@ -268,9 +280,11 @@ local function create()
   f.rule:SetColorTexture(1, 0.82, 0, 0.35)
 
   f.clear = CreateFrame("Button", nil, f)
-  f.clear:SetNormalFontObject(GameFontDisableSmall)
-  f.clear:SetHighlightFontObject(GameFontHighlightSmall)
-  f.clear:SetText("")
+  f.clear.label = f.clear:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.clear.label:SetAllPoints()
+  f.clear.label:SetJustifyH("RIGHT")
+  f.clear:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 1, 1) end)
+  f.clear:SetScript("OnLeave", function(self) self.label:SetTextColor(0.5, 0.5, 0.5) end)
   f.clear:SetScript("OnClick", function() XB.Sync.ClearLog() end)
 
   f.logPanel = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -292,10 +306,14 @@ local function create()
   f.version:SetPoint("BOTTOMRIGHT", -14, 12)
   f.version:SetText("v" .. tostring(XB.version))
 
-  f:SetScript("OnShow", function() UI.Refresh() end)
+  f:SetScript("OnShow", function()
+    if not UI.laidOut then pcall(UI.ApplyFont) end
+    UI.Refresh()
+  end)
   f:Hide()
   UI.frame = f
-  UI.ApplyFont()
+  local ok, err = pcall(UI.ApplyFont)
+  if not ok then XB.Print("|cffff4040window layout failed:|r " .. tostring(err)) end
 end
 
 local function logTime(t)
@@ -312,7 +330,7 @@ function UI.Refresh()
   f.title:SetText(L.TITLE)
   f.sync:SetText(L.SYNC_NOW)
   f.logTitle:SetText(L.LOG_TITLE)
-  f.clear:SetText(L.LOG_CLEAR)
+  f.clear.label:SetText(L.LOG_CLEAR)
 
   local view = XB.Sync.GetBuddyView()
   local myLevel = UnitLevel("player")
@@ -333,6 +351,20 @@ function UI.Refresh()
   local c = STATUS_COLOR[st.status] or STATUS_COLOR.idle
   f.status:SetText(text)
   f.status:SetTextColor(c[1], c[2], c[3])
+
+  -- XP gained in this shared session: each of us, and who is ahead
+  local gm, gh = XB.Sync.SessionGains()
+  if gm then
+    local function pct(d) return string.format("%+.1f%%", d * 100) end
+    local diff = gh - gm
+    local mark = ""
+    if math.abs(diff) >= XB.Logic.EPS then
+      mark = (diff > 0 and "  |cffff6666" or "  |cff66ff66") .. string.format("(%+.1f%%)", diff * 100) .. "|r"
+    end
+    f.gain:SetText(string.format(L.GAINS, pct(gm), pct(gh)) .. mark)
+  else
+    f.gain:SetText("")
+  end
   f.counter:SetText((XB.db.noAddonCount or 0) > 0 and string.format(L.NOADDON_COUNT, XB.db.noAddonCount) or "")
 
   local top, count = XB.Sync.TopWarning()

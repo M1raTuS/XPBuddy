@@ -67,6 +67,24 @@ XB:AddCommand("friends", "CMD_FRIENDS", function()
   end
 end)
 
+
+XB:AddCommand("watch", "CMD_WATCH", function(arg)
+  arg = (arg or ""):lower()
+  if arg == "on" then XB.db.watchApart = true
+  elseif arg == "off" then XB.db.watchApart = false
+  else XB.db.watchApart = not XB.db.watchApart end
+  XB.Print(XB.db.watchApart and XB.L.WATCH_ON or XB.L.WATCH_OFF)
+  XB.Sync.Check(true)
+end)
+
+XB:AddCommand("gap", "CMD_GAP", function(arg)
+  local n = tonumber(arg)
+  if not n then n = math.floor((XB.db.gapAlert or 0) * 100 + 0.5) end
+  n = math.max(0, math.min(100, math.floor(n)))
+  XB.db.gapAlert = n / 100
+  XB.Print(n > 0 and string.format(XB.L.GAP_SET, n) or XB.L.GAP_OFF)
+end)
+
 XB:AddCommand("font", "CMD_FONT", function(arg)
   local n = tonumber(arg)
   if not n then return XB.Print(string.format(XB.L.FONT_SET, XB.UI.FontSize())) end

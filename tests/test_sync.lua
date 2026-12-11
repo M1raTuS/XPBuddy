@@ -75,6 +75,8 @@ frames[1].OnEvent(frames[1], "ADDON_LOADED", "XPBuddy")
 local bnFrame
 for _, f in ipairs(frames) do if f.events.BN_CHAT_MSG_ADDON then bnFrame = f end end
 check("event frame registered", bnFrame ~= nil)
+XB.db.watchApart = false   -- sections 1-9 test the in-group behaviour; section 10 turns watching on
+XB.db.gapAlert = 0         -- the XP gap alert has its own section
 
 local S, Logic = XB.Sync, XB.Logic
 local function encV(kind, name, level, xp, xpMax, version, fp) return Logic.Encode(kind, name, level, xp, xpMax, version, fp) end
@@ -294,6 +296,87 @@ check("real solo levelling still caught after a lie", caught and S.state.warning
 
 -- /xb status needs the fingerprint to be a stable 8-digit value
 check("fingerprint is 8 hex digits", S.Fingerprint():match("^%x%x%x%x%x%x%x%x$") ~= nil)
+
+
+-- 10. following him outside the group; XP gap inside a session --------------------------------
+XB.db.watchApart = true
+XB.db.gapAlert = 0.10
+XB.db.snaps, XB.db.lastBuddyChar, XB.db.log = {}, nil, {}
+world.partyLevels = nil
+world.me.level, world.me.xp, world.me.xpMax = 10, 500, 1000          -- progress 10.5
+world.friend.battleTag, world.friend.online, world.friend.charName, world.friend.client = "Vasya#1234", true, "Vasya", nil
+world.friend.level = 10
+local function countLog(sub)
+  local n = 0
+  for _, e in ipairs(XB.db.log) do if e.text:find(sub, 1, true) then n = n + 1 end end
+  return n
+end
+local function part()
+  world.grouped = {}
+  bnFrame.OnEvent(bnFrame, "GROUP_ROSTER_UPDATE"); advance(3)
+end
+local function regroup()
+  world.grouped = { Vasya = true }
+  bnFrame.OnEvent(bnFrame, "GROUP_ROSTER_UPDATE"); advance(3)
+end
+
+part(); regroup()
+deliver(enc("R", "Vasya", 10, 500, 1000))
+local gm, gh = S.SessionGains()
+check("session starts level", gm and gh and math.abs(gm) < 1e-9 and math.abs(gh) < 1e-9)
+check("synced while grouped", S.state.status == "synced" and S.state.together == true)
+
+-- he earns XP and I do not: the gap alert fires once
+deliver(enc("U", "Vasya", 10, 700, 1000))
+check("gap alert when he gains more", countLog("more than you") == 1)
+deliver(enc("U", "Vasya", 10, 750, 1000))
+check("gap alert is not repeated", countLog("more than you") == 1)
+-- I catch up: the alert is armed again
+world.me.xp = 750
+bnFrame.OnEvent(bnFrame, "PLAYER_XP_UPDATE")
+deliver(enc("U", "Vasya", 10, 750, 1000))
+deliver(enc("U", "Vasya", 10, 950, 1000))
+check("gap alert fires again after catching up", countLog("more than you") == 2)
+-- I run ahead: friendly note only
+world.me.level, world.me.xp, world.me.xpMax = 11, 500, 1100   -- I jump a whole level ahead
+bnFrame.OnEvent(bnFrame, "PLAYER_XP_UPDATE")
+check("note when I gain more", countLog("you gained") == 1)
+check("that note is not an alert", XB.db.log[1].kind == "info")
+-- switching it off
+XB.db.gapAlert = 0
+local before = countLog("more than you")
+deliver(enc("U", "Vasya", 10, 960, 1000))
+check("gap alert off", countLog("more than you") == before)
+XB.db.gapAlert = 0.10
+
+-- we part: his XP now is XP without us
+local snapAtParting = XB.db.snaps.vasya.progress
+part()
+check("hello sent while apart", lastSent().kind == "H" and S.state.together == false)
+deliver(enc("R", "Vasya", 10, 990, 1000))
+check("watching status while apart", S.state.status == "watching")
+local base = countLog("since you parted")
+check("gain while apart is shouted", base == 1)
+deliver(enc("U", "Vasya", 10, 995, 1000))
+check("small extra gain is not re-shouted", countLog("since you parted") == base)
+deliver(enc("U", "Vasya", 11, 400, 1100))
+check("big extra gain is shouted again", countLog("since you parted") == base + 1)
+check("snapshot stays at the moment we parted", XB.db.snaps.vasya.progress == snapAtParting)
+
+-- we meet again: the summary compares with the moment we parted
+regroup()
+check("new handshake on regroup", lastSent().kind == "H")
+deliver(enc("R", "Vasya", 11, 450, 1100))
+check("summary on regroup", countLog("levelled") >= 1)
+check("snapshot moves on once together", XB.db.snaps.vasya.progress > snapAtParting)
+
+-- watching outside the group switched off: apart means ignored
+XB.db.watchApart = false
+part()
+check("apart status when not watching", S.state.status == "apart")
+local alertsBefore = countLog("since you parted")
+deliver(enc("U", "Vasya", 12, 0, 1200))
+check("messages outside the group ignored when not watching", countLog("since you parted") == alertsBefore and S.state.status == "apart")
 
 out(string.format("%d/%d passed", total - fails, total))
 os.exit(fails == 0 and 0 or 1)
