@@ -27,6 +27,7 @@ local GLOBAL_DEFAULTS = {
   scale = 1,
   minimap = { hide = false },
   window = { point = "CENTER", x = 0, y = 0 },
+  xpTable = {},               -- [level] = xp needed for it, learnt from the game (for sanity checks)
   snaps = {},                 -- [buddy character] = { level, xp, xpMax, progress, t }
   log = {},                   -- newest first
   noAddonCount = 0,

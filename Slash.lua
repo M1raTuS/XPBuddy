@@ -40,6 +40,8 @@ XB:AddCommand("status", "CMD_STATUS", function()
       (v.live and "" or (" (" .. L.LAST_SEEN .. ")")))
   end
   XB.Print(string.format(L.NOADDON_COUNT, XB.db.noAddonCount or 0))
+  XB.Print("v" .. tostring(XB.version) .. " [" .. XB.Sync.Fingerprint() .. "]" ..
+    (st.peerVersion and ("  " .. L.PEER .. ": v" .. tostring(st.peerVersion)) or ""))
 end)
 
 XB:AddCommand("config", "CMD_CONFIG", function() XB.Settings.Open() end)

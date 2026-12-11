@@ -50,7 +50,7 @@ function IsInRaid() return false end
 function GetNumGroupMembers() return 1 end
 function BNGetNumFriends() return 1 end
 function PlaySound() end
-function GetAddOnMetadata() return "1.1.0" end
+function GetAddOnMetadata() return "1.2.0" end
 C_BattleNet = {
   GetFriendAccountInfo = function() return { battleTag = "Vasya#1234", bnetAccountID = 7,
     gameAccountInfo = { isOnline = true, clientProgram = "WoW", gameAccountID = 70, characterName = "Vasya Pupkin", characterLevel = 12 } } end,
@@ -78,7 +78,7 @@ end
 frames[1]._OnEvent(frames[1], "ADDON_LOADED", "XPBuddy")
 check("db created", XB.db ~= nil and XB.db.fontSize == 12)
 check("ui frame created", XB.UI.frame ~= nil)
-check("version read", XB.version == "1.1.0")
+check("version read", XB.version == "1.2.0")
 
 local function try(name, fn, ...)
   local ok, err = pcall(fn, ...)
@@ -106,6 +106,13 @@ try("russian", XB.Locale.Set, "ru")
 for i = 1, 8 do XB.Sync.Log("entry " .. i, i % 3 == 0 and "alert" or (i % 3 == 1 and "ok" or "info")) end
 check("log capped by rows, newest first", XB.db.log[1].text == "entry 8")
 try("refresh with full log", XB.UI.Refresh)
+XB.Sync.state.peerVersion = "0.9.0"
+XB.Sync.state.warnings = { tamper = { short = "edited" }, version = { short = "old" } }
+try("refresh with warnings and a different peer version", XB.UI.Refresh)
+check("top warning prefers tampering", select(1, XB.Sync.TopWarning()) == "edited" and select(2, XB.Sync.TopWarning()) == 2)
+XB.Sync.state.peerVersion = XB.version
+XB.Sync.state.warnings = {}
+try("refresh with matching versions", XB.UI.Refresh)
 try("clear log", XB.Sync.ClearLog)
 check("log cleared", #XB.db.log == 0)
 

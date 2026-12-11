@@ -19,10 +19,20 @@ local UPDATE_GAP = 1    -- min seconds between XP updates we send
 local RETRY_EVERY = 60  -- how often we retry while waiting / no addon
 
 -- status: idle | notfriend | offline | apart | waiting | synced | noaddon
-S.state = { status = "idle", synced = false, buddy = nil }
+S.state = { status = "idle", synced = false, buddy = nil, warnings = {}, peerVersion = nil }
 
 local lastHello, lastNag, lastUpdate = -1000, -1000, -1000
 local updatePending = false
+
+-- Code fingerprint: the same version of the addon must produce the same value on both machines.
+local fingerprint
+function S.Fingerprint()
+  if not fingerprint then
+    local consts = table.concat({ PREFIX, HELLO_GAP, REPLY_WAIT, NAG_GAP, UPDATE_GAP, RETRY_EVERY }, ",")
+    fingerprint = Logic.Checksum(Logic.SelfTestString() .. "|" .. consts)
+  end
+  return fingerprint
+end
 
 local function setStatus(status)
   S.state.status = status
@@ -132,7 +142,8 @@ function S.Send(kind)
     return false
   end
   local level, xp, xpMax = mineTriple()
-  local ok = C.SendGameData(res, PREFIX, Logic.Encode(kind, UnitName("player"), level, xp, xpMax))
+  local ok = C.SendGameData(res, PREFIX,
+    Logic.Encode(kind, UnitName("player"), level, xp, xpMax, XB.version, S.Fingerprint()))
   return ok
 end
 
@@ -177,13 +188,91 @@ local function firstSync(msg)
   end
 end
 
+-- ===== versions, tampering, sanity =====
+
+local WARN_ORDER = { "tamper", "level", "xpmax", "xp_over", "backwards", "version" }
+
+-- One alert per kind per shared session (a new group starts clean).
+local function warn(kind, short, long)
+  local st = S.state
+  if st.warnings[kind] then return end
+  st.warnings[kind] = { short = short, long = long }
+  S.Alert(XB.L.WARN_PREFIX .. ": " .. long)
+  XB:Fire("STATE")
+end
+
+-- Most serious warning for the window, plus how many there are.
+function S.TopWarning()
+  local n, top = 0, nil
+  for _, kind in ipairs(WARN_ORDER) do
+    local w = S.state.warnings[kind]
+    if w then n = n + 1; top = top or w.short end
+  end
+  return top, n
+end
+
+local function learnMine()
+  local level, _, xpMax = mineTriple()
+  if level > 0 and xpMax > 0 then XB.db.xpTable[level] = xpMax end
+end
+
+-- The first release spoke another dialect; all we can say about it is that it is old.
+local function verifyAncient(res)
+  S.state.peerVersion = "<1.0"
+  warn("version", XB.L.WARN_SHORT_ANCIENT, string.format(XB.L.WARN_ANCIENT, res.charName or XB.db.buddy))
+end
+
+-- prev: the snapshot of this character from before this message.
+local function verify(msg, res, prev)
+  local L, F, st = XB.L, XB.Format, S.state
+  st.peerVersion = msg.legacy and "<1.1" or msg.version
+
+  if msg.legacy then
+    warn("version", L.WARN_SHORT_LEGACY, string.format(L.WARN_LEGACY, msg.name))
+  elseif msg.version ~= XB.version then
+    warn("version", string.format(L.WARN_SHORT_VERSION, tostring(msg.version), tostring(XB.version)),
+      string.format(L.WARN_VERSION, msg.name, tostring(msg.version), tostring(XB.version)))
+  elseif msg.fp ~= S.Fingerprint() then
+    warn("tamper", L.WARN_SHORT_TAMPER,
+      string.format(L.WARN_TAMPER, msg.name, tostring(msg.version), tostring(msg.fp), S.Fingerprint()))
+  end
+
+  -- facts the game knows by itself, whatever his addon says
+  local unit = C.FindGroupUnit(res.charName or msg.name, true)
+  local problems = Logic.Sanity(msg, {
+    groupLevel = unit and UnitLevel(unit) or nil,
+    xpTable = XB.db.xpTable,
+    prevProgress = prev and prev.progress,
+  })
+  for _, p in ipairs(problems) do
+    local long
+    if p.code == "xp_over" then
+      long = string.format(L.WARN_XP_OVER, msg.name, msg.xp, msg.xpMax)
+    elseif p.code == "xpmax" then
+      long = string.format(L.WARN_XPMAX, msg.name, msg.xpMax, msg.level, p.a)
+    elseif p.code == "level" then
+      -- right after a level-up the two sides can disagree for a moment: believe it only the second time
+      local key = msg.level .. "/" .. p.a
+      if st.levelSuspect ~= key then st.levelSuspect = key; long = nil
+      else long = string.format(L.WARN_LEVEL, msg.name, msg.level, p.a) end
+    elseif p.code == "backwards" then
+      long = string.format(L.WARN_BACKWARDS, msg.name, F.Progress(p.a), F.Progress(msg.progress))
+    end
+    if long then warn(p.code, L.WARN_SHORT_FAKE, long) end
+  end
+  if #problems == 0 and msg.xpMax > 0 and not XB.db.xpTable[msg.level] then
+    XB.db.xpTable[msg.level] = msg.xpMax -- first sight of this level: remember what it needs
+  end
+  -- numbers that failed the checks must never become the baseline: otherwise a lie would
+  -- lower the bar for the next comparison and hide real solo levelling
+  return #problems == 0
+end
+
 local function onMessage(prefix, text, _, senderID)
   XB.Debug("BN_CHAT_MSG_ADDON prefix=%s sender=%s text='%s'", tostring(prefix), tostring(senderID), tostring(text))
   if prefix ~= PREFIX then return end
-  local msg = Logic.Decode(text)
-  if not msg then XB.Debug("  rejected: cannot decode"); return end
 
-  -- only our buddy may talk to us, and only while he is really in our group
+  -- only our buddy may talk to us
   local res = C.FindBuddy(XB.db.buddy)
   if not res then XB.Debug("  rejected: buddy not found among friends"); return end
   if senderID and senderID ~= res.accountID and senderID ~= res.gameAccountID then
@@ -191,6 +280,15 @@ local function onMessage(prefix, text, _, senderID)
       tostring(senderID), tostring(res.accountID), tostring(res.gameAccountID))
     return
   end
+
+  local msg = Logic.Decode(text)
+  if not msg then
+    if Logic.IsAncient(text) and C.IsInGroupWith(res.charName, true) then verifyAncient(res)
+    else XB.Debug("  rejected: cannot decode") end
+    return
+  end
+
+  -- ... and only while he is really in our group
   if not C.IsInGroupWith(msg.name) then
     XB.Debug("  rejected: '%s' is not in our group", tostring(msg.name))
     return
@@ -202,12 +300,18 @@ local function onMessage(prefix, text, _, senderID)
   end
   XB.Debug("  accepted %s from %s: lvl %d xp %d/%d", msg.kind, msg.name, msg.level, msg.xp, msg.xpMax)
 
+  local trusted = verify(msg, res, getSnap(msg.name))
+
   S.state.buddy = msg
   if not S.state.synced then
     S.state.synced = true
     firstSync(msg)
   end
-  saveSnap(msg.name, msg.level, msg.xp, msg.xpMax)
+  if trusted then
+    saveSnap(msg.name, msg.level, msg.xp, msg.xpMax)
+  else
+    XB.Debug("  numbers failed the sanity checks: snapshot NOT updated")
+  end
   setStatus("synced")
   if msg.kind == "H" then S.Send("R") end
 end
@@ -254,15 +358,21 @@ end
 function S.Check(force)
   local st = S.state
   XB.Debug("Check(force=%s) buddy='%s'", tostring(force), tostring(XB.db.buddy))
-  if not XB.db.buddy or XB.db.buddy == "" then st.synced = false; return setStatus("idle") end
+  -- leaving the shared session: the next one starts with a clean slate of warnings
+  local function leave(status)
+    st.synced = false
+    st.warnings = {}
+    st.levelSuspect = nil
+    return setStatus(status)
+  end
+  if not XB.db.buddy or XB.db.buddy == "" then return leave("idle") end
 
   local res = C.FindBuddy(XB.db.buddy)
-  if not res then st.synced = false; return setStatus("notfriend") end
-  if not res.gameAccountID then st.synced = false; return setStatus("offline") end
+  if not res then return leave("notfriend") end
+  if not res.gameAccountID then return leave("offline") end
   if not C.IsInGroupWith(res.charName, true) then
     XB.Debug("buddy character '%s' is not in our group", tostring(res.charName))
-    st.synced = false
-    return setStatus("apart")
+    return leave("apart")
   end
 
   if st.synced and not force then return end
@@ -285,6 +395,8 @@ function S.SetBuddy(tag)
   XB.db.buddy = tag
   S.state.synced = false
   S.state.buddy = nil
+  S.state.warnings = {}
+  S.state.peerVersion = nil
   S.Check(true)
 end
 
@@ -293,6 +405,7 @@ function S.Reset()
   XB.db.lastBuddyChar = nil
   S.state.synced = false
   S.state.buddy = nil
+  S.state.warnings = {}
   XB:Fire("STATE")
 end
 
@@ -303,6 +416,7 @@ function mod:Init()
     return
   end
   C.RegisterPrefix(PREFIX)
+  learnMine()
 
   local f = CreateFrame("Frame")
   f:RegisterEvent("BN_CHAT_MSG_ADDON")
@@ -316,10 +430,12 @@ function mod:Init()
     if event == "BN_CHAT_MSG_ADDON" then
       onMessage(...)
     elseif event == "PLAYER_XP_UPDATE" then
+      learnMine()
       sendUpdate()
     elseif event == "PLAYER_LEVEL_UP" then
-      C.After(1, sendUpdate)
+      C.After(1, function() learnMine(); sendUpdate() end)
     elseif event == "PLAYER_ENTERING_WORLD" then
+      learnMine()
       checkSoon(3)
     else
       checkSoon(2)

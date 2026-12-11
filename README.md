@@ -25,3 +25,16 @@ Commands: `/xb`, `/xb set`, `/xb sync`, `/xb status`, `/xb config`, `/xb minimap
 luajit tests/test_logic.lua
 luajit tests/test_sync.lua
 ```
+
+## Version and tamper checks
+
+Every message carries the addon version and a fingerprint of its logic. The receiver shouts when
+
+- the versions differ, or the buddy runs the first release or protocol 1 (old);
+- the version is the same but the fingerprint is not: the logic was edited;
+- the numbers contradict what the game itself knows: level of that player in the group, the XP a
+  level needs (learnt from your own character), XP above the level cap, or progress going backwards.
+
+Numbers that fail these checks never replace the saved snapshot.
+
+This is tamper-*evident*, not tamper-proof: someone who reads the Lua can fake the fingerprint.

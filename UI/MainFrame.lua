@@ -137,6 +137,7 @@ function UI.ApplyFont()
   set(f.title, 2)
   for _, row in ipairs({ f.me, f.buddy }) do set(row.name, 1); set(row.info); set(row.barText, -1) end
   set(f.status, 1)
+  set(f.warn, 0)
   set(f.counter, -2)
   set(f.logTitle, -1)
   set(f.version, -3)
@@ -158,7 +159,12 @@ function UI.ApplyFont()
   f.status:ClearAllPoints()
   f.status:SetPoint("TOPLEFT", 18, y)
   f.status:SetPoint("TOPRIGHT", -18, y)
-  y = y - (size + 10)
+  y = y - (size + 6)
+
+  f.warn:ClearAllPoints()
+  f.warn:SetPoint("TOPLEFT", 18, y)
+  f.warn:SetPoint("TOPRIGHT", -18, y)
+  y = y - (size + 6)
 
   f.sync:ClearAllPoints(); f.sync:SetPoint("TOPRIGHT", -16, y)
   f.counter:ClearAllPoints(); f.counter:SetPoint("TOPLEFT", 18, y - 4)
@@ -243,6 +249,12 @@ local function create()
   f.status:SetJustifyH("LEFT")
   f.status:SetWordWrap(false)
 
+  -- tampering / version warnings: always red, right under the status
+  f.warn = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  f.warn:SetJustifyH("LEFT")
+  f.warn:SetWordWrap(false)
+  f.warn:SetTextColor(1, 0.25, 0.25)
+
   f.sync = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.sync:SetSize(120, 22)
   f.sync:SetScript("OnClick", function() XB.Sync.Check(true) end)
@@ -322,6 +334,18 @@ function UI.Refresh()
   f.status:SetText(text)
   f.status:SetTextColor(c[1], c[2], c[3])
   f.counter:SetText((XB.db.noAddonCount or 0) > 0 and string.format(L.NOADDON_COUNT, XB.db.noAddonCount) or "")
+
+  local top, count = XB.Sync.TopWarning()
+  f.warn:SetText(top and ("! " .. top .. (count > 1 and (" (+" .. (count - 1) .. ")") or "")) or "")
+
+  -- version corner: ours, and his once we have heard from him (red when they differ)
+  local ver = "v" .. tostring(XB.version)
+  local peer = st.peerVersion
+  if peer then
+    local same = (peer == XB.version)
+    ver = ver .. "  |  " .. L.PEER .. " " .. (same and "|cff55ff55" or "|cffff5555") .. "v" .. tostring(peer) .. "|r"
+  end
+  f.version:SetText(ver)
 
   local log = XB.db.log
   f.clear:SetShown(#log > 0)

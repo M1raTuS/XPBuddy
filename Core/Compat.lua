@@ -170,29 +170,36 @@ function C.NamesMatch(a, b)
   return C.NameKey(na) == C.NameKey(nb)
 end
 
+-- The unit token ("party2") of that character in our group, or nil.
+function C.FindGroupUnit(name, lenient)
+  if not (IsInGroup and IsInGroup()) then return nil end
+  local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
+  local seen, firstUnit = {}, nil
+  for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
+    local unit = prefix .. i
+    local n = UnitName(unit)
+    if n then
+      seen[#seen + 1] = n
+      firstUnit = firstUnit or unit
+      if C.NamesMatch(n, name) then return unit end
+    end
+  end
+  XB.Debug("FindGroupUnit('%s'): not found among %s members [%s]", tostring(name), prefix, table.concat(seen, ", "))
+  -- A duo: if exactly one other player is in the party, he is the buddy, whatever his name looks like.
+  if lenient and prefix == "party" and #seen == 1 then
+    XB.Debug("  duo party: taking '%s' as the buddy", seen[1])
+    return firstUnit
+  end
+  return nil
+end
+
 function C.IsInGroupWith(name, lenient)
-  local grouped = IsInGroup and IsInGroup()
-  if not grouped then
+  if not (IsInGroup and IsInGroup()) then
     XB.Debug("IsInGroupWith('%s'): we are not in any group", tostring(name))
     return false
   end
   if not name or name == "" then return true end
-  local prefix = (IsInRaid and IsInRaid()) and "raid" or "party"
-  local seen = {}
-  for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
-    local n = UnitName(prefix .. i)
-    if n then
-      seen[#seen + 1] = n
-      if C.NamesMatch(n, name) then return true end
-    end
-  end
-  XB.Debug("IsInGroupWith('%s'): not found among %s members [%s]", tostring(name), prefix, table.concat(seen, ", "))
-  -- A duo: if exactly one other player is in the party, he is the buddy, whatever his name looks like.
-  if lenient and prefix == "party" and #seen == 1 then
-    XB.Debug("  duo party: taking '%s' as the buddy", seen[1])
-    return true
-  end
-  return false
+  return C.FindGroupUnit(name, lenient) ~= nil
 end
 
 -- Loud on-screen alert: sound and a raid-warning style banner.
