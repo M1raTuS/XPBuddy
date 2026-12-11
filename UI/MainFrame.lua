@@ -76,7 +76,7 @@ function UI.ApplyFont()
   local function set(fs, delta) fs:SetFont(path, size + (delta or 0), "") end
 
   set(f.title, 2)
-  for _, row in ipairs({ f.me, f.buddy }) do set(row.name); set(row.info) end
+  for _, row in ipairs({ f.me, f.buddy }) do set(row.name, 1); set(row.info) end
   set(f.status, 1)
   set(f.counter, -2)
   for _, fs in ipairs(f.logLines) do set(fs, -1) end
@@ -88,9 +88,9 @@ function UI.ApplyFont()
   for _, row in ipairs({ f.me, f.buddy }) do
     row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT", 18, y)
     row.info:ClearAllPoints(); row.info:SetPoint("TOPRIGHT", -18, y)
-    row.bar:ClearAllPoints(); row.bar:SetPoint("TOPLEFT", 18, y - (size + 5))
+    row.bar:ClearAllPoints(); row.bar:SetPoint("TOPLEFT", 18, y - (size + 7))
     row.bar:SetSize(width - 36, barH)
-    y = y - (size + 5) - barH - 10
+    y = y - (size + 7) - barH - 10
   end
 
   f.status:ClearAllPoints()
