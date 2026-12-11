@@ -81,7 +81,7 @@ local function deliver(text, sender)
   bnFrame.OnEvent(bnFrame, "BN_CHAT_MSG_ADDON", "XPBUDDY", text, "WHISPER", sender or 7)
 end
 local function lastSent() return sent[#sent] and Logic.Decode(sent[#sent].data) end
-local function alerts() local n = 0 for _, e in ipairs(XB.db.log) do if e.warn then n = n + 1 end end return n end
+local function alerts() local n = 0 for _, e in ipairs(XB.db.log) do if e.kind == "alert" then n = n + 1 end end return n end
 
 -- ---------- scenarios ----------
 -- 0. no buddy set

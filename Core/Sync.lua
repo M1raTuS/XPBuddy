@@ -39,22 +39,29 @@ end
 
 -- ===== log and alerts =====
 
-function S.Log(text, warn)
+-- kind: "alert" (red), "ok" (green), "info" (default)
+function S.Log(text, kind)
+  if kind == true then kind = "alert" elseif not kind then kind = "info" end
   local log = XB.db.log
-  table.insert(log, 1, { t = time(), text = text, warn = warn and true or nil })
+  table.insert(log, 1, { t = time(), text = text, kind = kind })
   while #log > 30 do table.remove(log) end
   XB:Fire("LOG")
 end
 
-function S.Info(text)
+function S.Info(text, kind)
   XB.Print(text)
-  S.Log(text, false)
+  S.Log(text, kind or "info")
 end
 
 function S.Alert(text)
   XB.Print("|cffff4040!|r " .. text)
-  S.Log(text, true)
+  S.Log(text, "alert")
   C.Banner(text, XB.db.sound)
+end
+
+function S.ClearLog()
+  XB.db.log = {}
+  XB:Fire("LOG")
 end
 
 -- ===== snapshots =====
@@ -157,7 +164,7 @@ local function firstSync(msg)
   elseif r.result == "solo" then
     S.Alert(string.format(L.ALERT_SOLO, msg.name, F.Delta(r.delta), F.Progress(snap.progress), F.Progress(msg.progress)))
   else
-    S.Info(string.format(L.ALERT_CLEAN, msg.name, F.Progress(msg.progress)))
+    S.Info(string.format(L.ALERT_CLEAN, msg.name, F.Progress(msg.progress)), "ok")
   end
 
   local gap = Logic.Gap(mine, msg.progress)

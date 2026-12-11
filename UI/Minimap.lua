@@ -7,7 +7,7 @@ XB.MinimapButton = M
 local ICON = "Interface\\Icons\\INV_Misc_GroupLooking"
 
 local function onTooltip(tt)
-  tt:AddLine("XPBuddy")
+  tt:AddLine("XPBuddy |cff888888v" .. tostring(XB.version) .. "|r")
   tt:AddLine(XB.L.MINIMAP_TT, 1, 1, 1)
   local st = XB.Sync.state.status
   tt:AddLine(XB.L["STATUS_" .. st:upper()], 0.7, 0.7, 0.7)

@@ -118,7 +118,7 @@ function S.Update()
   f.tagLabel:SetText(L.BUDDY_TAG)
   f.save:SetText(L.SAVE)
   -- the BattleTag is the one thing typed here, keep it comfortably larger than the window text
-  f.tag:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", XB.UI.FontSize() + 3, "")
+  f.tag:SetFont(XB.UI.FontPath(), XB.UI.FontSize() + 3, "")
   if not f.tag:HasFocus() then f.tag:SetText(XB.db.buddy or "") end
   f.langLabel:SetText(L.LANGUAGE)
   f.minimap.label:SetText(L.OPT_MINIMAP)
@@ -127,6 +127,14 @@ function S.Update()
   f.sound:SetChecked(XB.db.sound)
   f.fontLabel:SetText(L.OPT_FONT)
   f.fontValue:SetText(tostring(XB.UI.FontSize()))
+
+  -- Russian labels need a font with Cyrillic; keep each label's own size
+  local path = XB.UI.FontPath()
+  for _, fs in ipairs({ f.title, f.tagLabel, f.langLabel, f.fontLabel, f.fontValue,
+                        f.minimap.label, f.sound.label, f.save:GetFontString() }) do
+    local _, size = fs:GetFont()
+    fs:SetFont(path, tonumber(size) or 12, "")
+  end
   if XB.Locale.Current() == "ru" then f.langRu:Disable(); f.langEn:Enable() else f.langEn:Disable(); f.langRu:Enable() end
 end
 

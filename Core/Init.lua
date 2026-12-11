@@ -3,6 +3,11 @@ local ADDON_NAME, XB = ...
 _G.XPBuddy = XB
 
 XB.name = ADDON_NAME
+do
+  local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  local ok, v = pcall(getMeta or function() end, ADDON_NAME, "Version")
+  XB.version = (ok and v) or "?"
+end
 XB.modules = {}      -- ordered list of modules
 XB.modulesByName = {}
 XB.listeners = {}

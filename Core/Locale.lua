@@ -24,6 +24,8 @@ local en = {
   SYNC_NOW = "Sync now",
   NO_DATA = "no data yet",
   LOG_EMPTY = "Nothing yet. Alerts will show up here.",
+  LOG_TITLE = "Log",
+  LOG_CLEAR = "Clear",
   NOADDON_COUNT = "Times seen without the addon: %d",
 
   STATUS_IDLE = "Set your buddy's BattleTag: /xb set Name#1234",
@@ -34,6 +36,7 @@ local en = {
   STATUS_SYNCED = "Synced",
   STATUS_NOADDON = "Buddy is in your group WITHOUT XPBuddy!",
 
+  FMT_LEVEL = "lvl %d",
   FMT_PROGRESS = "lvl %d + %d%%",
   FMT_DELTA_LEVELS = "%.2f levels",
   FMT_DELTA_PCT = "%.1f%% of a level",
@@ -85,6 +88,8 @@ local ru = {
   SYNC_NOW = "Сверить сейчас",
   NO_DATA = "данных пока нет",
   LOG_EMPTY = "Пока пусто. Сюда попадут оповещения.",
+  LOG_TITLE = "Журнал",
+  LOG_CLEAR = "Очистить",
   NOADDON_COUNT = "Раз без аддона: %d",
 
   STATUS_IDLE = "Задай BattleTag напарника: /xb set Имя#1234",
@@ -95,6 +100,7 @@ local ru = {
   STATUS_SYNCED = "Сверено",
   STATUS_NOADDON = "Напарник в группе БЕЗ XPBuddy!",
 
+  FMT_LEVEL = "ур. %d",
   FMT_PROGRESS = "ур. %d + %d%%",
   FMT_DELTA_LEVELS = "%.2f уровня",
   FMT_DELTA_PCT = "%.1f%% уровня",
