@@ -84,9 +84,13 @@ end
 
 function S.Send(kind)
   local res = C.FindBuddy(XB.db.buddy)
-  if not res or not res.gameAccountID then return false end
+  if not res or not res.gameAccountID then
+    XB.Debug("Send(%s) skipped: buddy %s", kind, res and "is not online in WoW" or "not found among friends")
+    return false
+  end
   local level, xp, xpMax = mineTriple()
-  return C.SendGameData(res, PREFIX, Logic.Encode(kind, UnitName("player"), level, xp, xpMax))
+  local ok = C.SendGameData(res, PREFIX, Logic.Encode(kind, UnitName("player"), level, xp, xpMax))
+  return ok
 end
 
 local function sendUpdate()
@@ -131,15 +135,24 @@ local function firstSync(msg)
 end
 
 local function onMessage(prefix, text, _, senderID)
+  XB.Debug("BN_CHAT_MSG_ADDON prefix=%s sender=%s text='%s'", tostring(prefix), tostring(senderID), tostring(text))
   if prefix ~= PREFIX then return end
   local msg = Logic.Decode(text)
-  if not msg then return end
+  if not msg then XB.Debug("  rejected: cannot decode"); return end
 
   -- only our buddy may talk to us, and only while he is really in our group
   local res = C.FindBuddy(XB.db.buddy)
-  if not res then return end
-  if senderID and senderID ~= res.accountID and senderID ~= res.gameAccountID then return end
-  if not C.IsInGroupWith(msg.name) then return end
+  if not res then XB.Debug("  rejected: buddy not found among friends"); return end
+  if senderID and senderID ~= res.accountID and senderID ~= res.gameAccountID then
+    XB.Debug("  rejected: sender %s is neither account %s nor game account %s",
+      tostring(senderID), tostring(res.accountID), tostring(res.gameAccountID))
+    return
+  end
+  if not C.IsInGroupWith(msg.name) then
+    XB.Debug("  rejected: '%s' is not in our group", tostring(msg.name))
+    return
+  end
+  XB.Debug("  accepted %s from %s: lvl %d xp %d/%d", msg.kind, msg.name, msg.level, msg.xp, msg.xpMax)
 
   S.state.buddy = msg
   if not S.state.synced then
@@ -172,6 +185,7 @@ local function levelFallback(res)
 end
 
 local function noReply()
+  XB.Debug("noReply check: synced=%s", tostring(S.state.synced))
   if S.state.synced then return end
   local res = C.FindBuddy(XB.db.buddy)
   if not res or not res.gameAccountID or not C.IsInGroupWith(res.charName) then return end
@@ -188,12 +202,17 @@ end
 -- force: ignore the hello throttle (the "Sync now" button and the retry ticker)
 function S.Check(force)
   local st = S.state
+  XB.Debug("Check(force=%s) buddy='%s'", tostring(force), tostring(XB.db.buddy))
   if not XB.db.buddy or XB.db.buddy == "" then st.synced = false; return setStatus("idle") end
 
   local res = C.FindBuddy(XB.db.buddy)
   if not res then st.synced = false; return setStatus("notfriend") end
   if not res.gameAccountID then st.synced = false; return setStatus("offline") end
-  if not C.IsInGroupWith(res.charName) then st.synced = false; return setStatus("apart") end
+  if not C.IsInGroupWith(res.charName) then
+    XB.Debug("buddy character '%s' is not in our group", tostring(res.charName))
+    st.synced = false
+    return setStatus("apart")
+  end
 
   if st.synced and not force then return end
   if not force and GetTime() - lastHello < HELLO_GAP then return end
@@ -202,6 +221,8 @@ function S.Check(force)
   if S.Send("H") then
     setStatus("waiting")
     C.After(REPLY_WAIT, noReply)
+  else
+    XB.Debug("hello was not sent, staying in the previous status")
   end
 end
 

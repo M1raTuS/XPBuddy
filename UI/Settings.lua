@@ -90,8 +90,24 @@ local function create()
     S.Update()
   end)
 
+  f.fontLabel = label(f, "GameFontNormalSmall")
+  f.fontLabel:SetPoint("TOPLEFT", 18, -198)
+  f.fontDown = button(f, 30, "-", function() S.SetFont(XB.UI.FontSize() - 1) end)
+  f.fontDown:SetPoint("TOPLEFT", 18, -214)
+  f.fontValue = label(f)
+  f.fontValue:SetPoint("LEFT", f.fontDown, "RIGHT", 10, 0)
+  f.fontUp = button(f, 30, "+", function() S.SetFont(XB.UI.FontSize() + 1) end)
+  f.fontUp:SetPoint("LEFT", f.fontDown, "RIGHT", 50, 0)
+
+  f:SetHeight(256)
   f:Hide()
   S.frame = f
+end
+
+function S.SetFont(value)
+  XB.db.fontSize = math.max(XB.UI.FONT_MIN, math.min(XB.UI.FONT_MAX, math.floor(value + 0.5)))
+  XB.UI.ApplyFont()
+  S.Update()
 end
 
 function S.Update()
@@ -107,6 +123,8 @@ function S.Update()
   f.minimap:SetChecked(not XB.db.minimap.hide)
   f.sound.label:SetText(L.OPT_SOUND)
   f.sound:SetChecked(XB.db.sound)
+  f.fontLabel:SetText(L.OPT_FONT)
+  f.fontValue:SetText(tostring(XB.UI.FontSize()))
   if XB.Locale.Current() == "ru" then f.langRu:Disable(); f.langEn:Enable() else f.langEn:Disable(); f.langRu:Enable() end
 end
 

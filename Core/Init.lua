@@ -33,6 +33,13 @@ function XB.Print(msg)
   print("|cff33ccffXPBuddy|r: " .. tostring(msg))
 end
 
+-- Step-by-step trace, switched on with /xb debug.
+function XB.Debug(fmt, ...)
+  if not (XB.db and XB.db.debug) then return end
+  local ok, msg = pcall(string.format, fmt, ...)
+  print("|cff888888[xb-debug]|r " .. (ok and msg or tostring(fmt)))
+end
+
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
 loader:SetScript("OnEvent", function(self, _, name)

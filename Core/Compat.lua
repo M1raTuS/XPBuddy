@@ -34,19 +34,42 @@ function C.IsValidTag(s)
   return type(s) == "string" and s:match("^[^#%s]+#%d+$") ~= nil
 end
 
+-- A game account counts as WoW if it is online and its client starts with "WoW"
+-- (Classic-family clients report different suffixes).
+local function isWoW(g)
+  return g and g.isOnline and type(g.clientProgram) == "string" and g.clientProgram:find("^WoW") ~= nil
+end
+
+-- A friend can have several game accounts online (the Battle.net app, another game, WoW).
+-- Prefer the WoW one.
+local function pickGame(i, info)
+  if isWoW(info.gameAccountInfo) then return info.gameAccountInfo end
+  if C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendGameAccountInfo then
+    for j = 1, (C_BattleNet.GetFriendNumGameAccounts(i) or 0) do
+      local g = C_BattleNet.GetFriendGameAccountInfo(i, j)
+      if isWoW(g) then return g end
+    end
+  end
+  return info.gameAccountInfo
+end
+
 -- Finds the friend by BattleTag.
 -- -> nil if not a friend, otherwise { accountID, battleTag, gameAccountID?, charName?, level? }
 -- gameAccountID is set only while the friend is online in WoW.
 function C.FindBuddy(tag)
   tag = normTag(tag)
   if tag == "" or not BNGetNumFriends then return nil end
-  for i = 1, (BNGetNumFriends()) do
+  local total = BNGetNumFriends()
+  for i = 1, (total) do
     if C_BattleNet and C_BattleNet.GetFriendAccountInfo then
       local info = C_BattleNet.GetFriendAccountInfo(i)
       if info and normTag(info.battleTag) == tag then
         local res = { accountID = info.bnetAccountID, battleTag = info.battleTag }
-        local g = info.gameAccountInfo
-        if g and g.isOnline and g.clientProgram == "WoW" then
+        local g = pickGame(i, info)
+        XB.Debug("friend matched: online=%s client=%s gameAccountID=%s char=%s level=%s",
+          tostring(g and g.isOnline), tostring(g and g.clientProgram), tostring(g and g.gameAccountID),
+          tostring(g and g.characterName), tostring(g and g.characterLevel))
+        if isWoW(g) then
           res.gameAccountID = g.gameAccountID
           res.charName = g.characterName
           res.level = g.characterLevel
@@ -58,7 +81,9 @@ function C.FindBuddy(tag)
       local presenceID, _, battleTag, _, toonName, toonID, client, isOnline = BNGetFriendInfo(i)
       if battleTag and normTag(battleTag) == tag then
         local res = { accountID = presenceID, battleTag = battleTag }
-        if isOnline and client == "WoW" then
+        XB.Debug("friend matched (legacy): online=%s client=%s toonID=%s char=%s",
+          tostring(isOnline), tostring(client), tostring(toonID), tostring(toonName))
+        if isOnline and type(client) == "string" and client:find("^WoW") then
           res.gameAccountID = toonID
           res.charName = toonName
           if BNGetGameAccountInfo and toonID then
@@ -69,18 +94,50 @@ function C.FindBuddy(tag)
       end
     end
   end
+  XB.Debug("no friend with tag '%s' among %d Battle.net friends", tag, total or 0)
   return nil
 end
 
--- res comes from FindBuddy and must have gameAccountID.
-function C.SendGameData(res, prefix, data)
-  if not res or not res.gameAccountID then return false end
-  if C_BattleNet and C_BattleNet.SendGameData then
-    return pcall(C_BattleNet.SendGameData, res.gameAccountID, prefix, data) and true or false
-  elseif BNSendGameData then
-    return pcall(BNSendGameData, res.accountID, prefix, data) and true or false
+-- For /xb friends: everything the client knows about each Battle.net friend.
+function C.ListFriends()
+  local out = {}
+  if not BNGetNumFriends then return out end
+  for i = 1, (BNGetNumFriends()) do
+    if C_BattleNet and C_BattleNet.GetFriendAccountInfo then
+      local info = C_BattleNet.GetFriendAccountInfo(i)
+      if info then
+        local g = pickGame(i, info)
+        out[#out + 1] = {
+          tag = info.battleTag or "?", online = g and g.isOnline or false,
+          client = g and g.clientProgram or "", char = g and g.characterName or "",
+          level = g and g.characterLevel or 0, wow = isWoW(g) and true or false,
+        }
+      end
+    elseif BNGetFriendInfo then
+      local _, _, battleTag, _, toonName, _, client, isOnline = BNGetFriendInfo(i)
+      out[#out + 1] = {
+        tag = battleTag or "?", online = isOnline or false, client = client or "", char = toonName or "",
+        level = 0, wow = (isOnline and type(client) == "string" and client:find("^WoW") ~= nil) or false,
+      }
+    end
   end
-  return false
+  return out
+end
+
+-- res comes from FindBuddy and must have gameAccountID. Returns ok, err.
+function C.SendGameData(res, prefix, data)
+  if not res or not res.gameAccountID then return false, "no gameAccountID" end
+  local ok, err
+  if C_BattleNet and C_BattleNet.SendGameData then
+    ok, err = pcall(C_BattleNet.SendGameData, res.gameAccountID, prefix, data)
+  elseif BNSendGameData then
+    ok, err = pcall(BNSendGameData, res.accountID, prefix, data)
+  else
+    return false, "no send API"
+  end
+  XB.Debug("SendGameData(%s, %s, '%s') -> ok=%s result=%s", tostring(res.gameAccountID), prefix, data,
+    tostring(ok), tostring(err))
+  return ok and true or false, err
 end
 
 -- Is the character with this name in our party or raid? (name nil: any group counts)

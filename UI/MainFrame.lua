@@ -1,11 +1,12 @@
 -- UI/MainFrame.lua: the status window: both XP bars, sync status, last alerts.
+-- Layout is computed from the font size (XB.db.fontSize), so every size stays readable.
 local _, XB = ...
 
 local UI = {}
 XB.UI = UI
 
-local WIDTH, HEIGHT = 340, 250
 local LOG_LINES = 5
+UI.FONT_MIN, UI.FONT_MAX, UI.FONT_DEFAULT = 9, 20, 12
 
 local STATUS_COLOR = {
   synced   = { 0.3, 1, 0.3 },
@@ -23,16 +24,12 @@ local function savePosition(f)
   w.point, w.relPoint, w.x, w.y = point, relPoint, x, y
 end
 
-local function createRow(parent, y, color)
+local function createRow(parent, color)
   local row = {}
-  row.name = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.name:SetPoint("TOPLEFT", 18, y)
-  row.info = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  row.info:SetPoint("TOPRIGHT", -18, y)
+  row.name = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  row.info = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 
   local bar = CreateFrame("StatusBar", nil, parent)
-  bar:SetSize(WIDTH - 36, 14)
-  bar:SetPoint("TOPLEFT", 18, y - 14)
   bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
   bar:SetMinMaxValues(0, 1)
   bar:SetValue(0)
@@ -65,10 +62,61 @@ local function setRow(row, name, level, xp, xpMax, live)
   end
 end
 
+function UI.FontSize()
+  local size = tonumber(XB.db.fontSize) or UI.FONT_DEFAULT
+  return math.max(UI.FONT_MIN, math.min(UI.FONT_MAX, math.floor(size + 0.5)))
+end
+
+-- Applies the font size to every text of the window and lays the window out again.
+function UI.ApplyFont()
+  local f = UI.frame
+  if not f then return end
+  local size = UI.FontSize()
+  local path = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+  local function set(fs, delta) fs:SetFont(path, size + (delta or 0), "") end
+
+  set(f.title, 2)
+  for _, row in ipairs({ f.me, f.buddy }) do set(row.name); set(row.info) end
+  set(f.status, 1)
+  set(f.counter, -2)
+  for _, fs in ipairs(f.logLines) do set(fs, -1) end
+
+  -- layout, top to bottom
+  local width = math.max(340, 340 + (size - 12) * 14)
+  local barH = size + 2
+  local y = -(size + 30)
+  for _, row in ipairs({ f.me, f.buddy }) do
+    row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT", 18, y)
+    row.info:ClearAllPoints(); row.info:SetPoint("TOPRIGHT", -18, y)
+    row.bar:ClearAllPoints(); row.bar:SetPoint("TOPLEFT", 18, y - (size + 5))
+    row.bar:SetSize(width - 36, barH)
+    y = y - (size + 5) - barH - 10
+  end
+
+  f.status:ClearAllPoints()
+  f.status:SetPoint("TOPLEFT", 18, y)
+  f.status:SetPoint("TOPRIGHT", -18, y)
+  y = y - (size + 10)
+
+  f.sync:ClearAllPoints(); f.sync:SetPoint("TOPRIGHT", -16, y)
+  f.counter:ClearAllPoints(); f.counter:SetPoint("TOPLEFT", 18, y - 4)
+  y = y - 32
+
+  for _, fs in ipairs(f.logLines) do
+    fs:ClearAllPoints()
+    fs:SetPoint("TOPLEFT", 18, y)
+    fs:SetPoint("TOPRIGHT", -18, y)
+    y = y - (size + 3)
+  end
+
+  f:SetSize(width, -y + 14)
+  UI.Refresh()
+end
+
 local function create()
   local w = XB.db.window
   local f = CreateFrame("Frame", "XPBuddyFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  f:SetSize(WIDTH, HEIGHT)
+  f:SetSize(340, 250)
   f:SetPoint(w.point or "CENTER", UIParent, w.relPoint or w.point or "CENTER", w.x or 0, w.y or 0)
   f:SetFrameStrata("MEDIUM")
   f:SetToplevel(true)
@@ -105,27 +153,22 @@ local function create()
 
   CreateFrame("Button", nil, f, "UIPanelCloseButton"):SetPoint("TOPRIGHT", -4, -4)
 
-  f.me = createRow(f, -40, { 0.25, 0.55, 1 })
-  f.buddy = createRow(f, -80, { 0.3, 0.85, 0.35 })
+  f.me = createRow(f, { 0.25, 0.55, 1 })
+  f.buddy = createRow(f, { 0.3, 0.85, 0.35 })
 
   f.status = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.status:SetPoint("TOPLEFT", 18, -122)
-  f.status:SetPoint("TOPRIGHT", -18, -122)
   f.status:SetJustifyH("LEFT")
+  f.status:SetWordWrap(false)
 
   f.sync = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.sync:SetSize(120, 22)
-  f.sync:SetPoint("TOPRIGHT", -16, -140)
   f.sync:SetScript("OnClick", function() XB.Sync.Check(true) end)
 
   f.counter = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  f.counter:SetPoint("TOPLEFT", 18, -146)
 
   f.logLines = {}
   for i = 1, LOG_LINES do
     local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("TOPLEFT", 18, -172 - (i - 1) * 14)
-    fs:SetPoint("TOPRIGHT", -18, -172 - (i - 1) * 14)
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
     f.logLines[i] = fs
@@ -134,6 +177,7 @@ local function create()
   f:SetScript("OnShow", function() UI.Refresh() end)
   f:Hide()
   UI.frame = f
+  UI.ApplyFont()
 end
 
 function UI.Refresh()

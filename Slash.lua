@@ -44,6 +44,34 @@ end)
 
 XB:AddCommand("config", "CMD_CONFIG", function() XB.Settings.Open() end)
 
+XB:AddCommand("debug", "CMD_DEBUG", function(arg)
+  arg = (arg or ""):lower()
+  if arg == "on" then XB.db.debug = true
+  elseif arg == "off" then XB.db.debug = false
+  else XB.db.debug = not XB.db.debug end
+  XB.Print(XB.db.debug and XB.L.DEBUG_ON or XB.L.DEBUG_OFF)
+end)
+
+XB:AddCommand("friends", "CMD_FRIENDS", function()
+  local list = XB.Compat.ListFriends()
+  if #list == 0 then return XB.Print(XB.L.FRIENDS_EMPTY) end
+  XB.Print(XB.L.FRIENDS_HEADER)
+  local mine = (XB.db.buddy or ""):gsub("%s", ""):lower()
+  for _, fr in ipairs(list) do
+    local mark = (fr.tag:gsub("%s", ""):lower() == mine) and "|cff33ff33>|r " or "  "
+    print(string.format("%s%s | %s | %s | %s%s", mark, fr.tag, fr.wow and "WoW" or (fr.online and "online" or "offline"),
+      fr.client ~= "" and fr.client or "-", fr.char ~= "" and fr.char or "-",
+      fr.level > 0 and (" " .. fr.level) or ""))
+  end
+end)
+
+XB:AddCommand("font", "CMD_FONT", function(arg)
+  local n = tonumber(arg)
+  if not n then return XB.Print(string.format(XB.L.FONT_SET, XB.UI.FontSize())) end
+  XB.Settings.SetFont(n)
+  XB.Print(string.format(XB.L.FONT_SET, XB.UI.FontSize()))
+end)
+
 XB:AddCommand("minimap", "CMD_MINIMAP", function()
   XB.db.minimap.hide = not XB.db.minimap.hide
   XB.MinimapButton.Apply()

@@ -33,7 +33,7 @@ C_BattleNet = {
   GetFriendAccountInfo = function(i)
     local f = world.friend
     return { battleTag = f.battleTag, bnetAccountID = f.bnetAccountID,
-      gameAccountInfo = { isOnline = f.online, clientProgram = "WoW", gameAccountID = f.gameAccountID,
+      gameAccountInfo = { isOnline = f.online, clientProgram = f.client or "WoW", gameAccountID = f.gameAccountID,
                           characterName = f.charName, characterLevel = f.level } }
   end,
   SendGameData = function(id, prefix, data) sent[#sent+1] = { id = id, prefix = prefix, data = data } end,
@@ -156,6 +156,15 @@ advance(40)
 check("retry resends hello", lastSent().kind == "H")
 advance(70)
 check("nag repeats after a minute", XB.db.noAddonCount == 2)
+
+-- 7b. Classic-family clients report a suffixed program id
+world.friend.client = "WoWC"
+S.Check(true)
+check("WoW-family client id accepted", S.state.status ~= "offline" and S.state.status ~= "notfriend")
+world.friend.client = "BSAp"
+S.Check(true)
+check("Battle.net app only counts as offline", S.state.status == "offline")
+world.friend.client = nil
 
 -- 8. offline / not a friend
 world.friend.online = false

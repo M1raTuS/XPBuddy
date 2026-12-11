@@ -22,6 +22,8 @@ local GLOBAL_DEFAULTS = {
   buddy = "",                 -- BattleTag of the friend we level with
   lang = (GetLocale and GetLocale() == "enUS") and "en" or "ru",
   sound = true,
+  debug = false,
+  fontSize = 12,
   scale = 1,
   minimap = { hide = false },
   window = { point = "CENTER", x = 0, y = 0 },
