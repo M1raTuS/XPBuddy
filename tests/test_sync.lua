@@ -378,5 +378,15 @@ local alertsBefore = countLog("since you parted")
 deliver(enc("U", "Vasya", 12, 0, 1200))
 check("messages outside the group ignored when not watching", countLog("since you parted") == alertsBefore and S.state.status == "apart")
 
+
+-- 11. the version warning goes away once he updates -------------------------------------------
+XB.db.watchApart = true
+regroup()
+local oldMsg = enc("U", "Vasya", 12, 10, 1200):gsub("|[^|]*|[^|]*$", "|0.9.0|deadbeef")
+deliver(oldMsg)
+check("version warning raised", S.state.warnings.version ~= nil)
+deliver(enc("U", "Vasya", 12, 20, 1200))
+check("version warning cleared after he updates", S.state.warnings.version == nil and select(2, S.TopWarning()) == 0)
+
 out(string.format("%d/%d passed", total - fails, total))
 os.exit(fails == 0 and 0 or 1)

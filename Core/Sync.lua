@@ -240,6 +240,17 @@ local function verify(msg, res, prev)
       string.format(L.WARN_TAMPER, msg.name, tostring(msg.version), tostring(msg.fp), S.Fingerprint()))
   end
 
+  -- he fixed it (updated the addon / restored the files): the warning has served its purpose
+  local cleared
+  if not msg.legacy and msg.version == XB.version and st.warnings.version then
+    st.warnings.version, cleared = nil, true
+    S.Info(string.format(L.WARN_VERSION_FIXED, msg.name, tostring(msg.version)), "ok")
+  end
+  if not msg.legacy and msg.version == XB.version and msg.fp == S.Fingerprint() and st.warnings.tamper then
+    st.warnings.tamper, cleared = nil, true
+  end
+  if cleared then XB:Fire("STATE") end
+
   -- facts the game knows by itself, whatever his addon says
   local unit = C.FindGroupUnit(res.charName or msg.name, true)
   local problems = Logic.Sanity(msg, {
