@@ -1,0 +1,48 @@
+-- Core/Init.lua: addon namespace, module registry, internal event bus.
+local ADDON_NAME, XB = ...
+_G.XPBuddy = XB
+
+XB.name = ADDON_NAME
+XB.modules = {}      -- ordered list of modules
+XB.modulesByName = {}
+XB.listeners = {}
+
+function XB:NewModule(name)
+  local m = { name = name }
+  self.modules[#self.modules + 1] = m
+  self.modulesByName[name] = m
+  return m
+end
+
+function XB:On(event, fn)
+  local list = self.listeners[event]
+  if not list then list = {}; self.listeners[event] = list end
+  list[#list + 1] = fn
+end
+
+function XB:Fire(event, ...)
+  local list = self.listeners[event]
+  if not list then return end
+  for i = 1, #list do
+    local ok, err = pcall(list[i], ...)
+    if not ok then XB.Print("|cffff4040error|r in " .. event .. ": " .. tostring(err)) end
+  end
+end
+
+function XB.Print(msg)
+  print("|cff33ccffXPBuddy|r: " .. tostring(msg))
+end
+
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("ADDON_LOADED")
+loader:SetScript("OnEvent", function(self, _, name)
+  if name ~= ADDON_NAME then return end
+  self:UnregisterEvent("ADDON_LOADED")
+  for _, m in ipairs(XB.modules) do
+    if m.Init then
+      local ok, err = pcall(m.Init, m)
+      if not ok then XB.Print(string.format("failed to initialise %s: %s", m.name, tostring(err))) end
+    end
+  end
+  XB:Fire("READY")
+end)

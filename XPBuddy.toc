@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: XPBuddy
+## Notes: Compares your XP with your Battle.net buddy and catches solo levelling
+## Notes-ruRU: Сверяет твой опыт с опытом напарника через Battle.net и ловит прокачку без тебя
+## Author: Serega
+## Version: 1.0.0
+## SavedVariables: XPBuddyDB
+## OptionalDeps: LibStub, LibDataBroker-1.1, LibDBIcon-1.0
+
+Core\Init.lua
+Core\Logic.lua
+Core\DB.lua
+Core\Locale.lua
+Core\Compat.lua
+Core\Sync.lua
+UI\MainFrame.lua
+UI\Settings.lua
+UI\Minimap.lua
+Slash.lua
